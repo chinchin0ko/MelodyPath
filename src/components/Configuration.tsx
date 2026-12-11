@@ -1,7 +1,7 @@
 import { RHYTHM_FIGURES } from "../core/music/rhythm.js";
 import type { SearchAlgorithm, SearchConfig, SearchLimits } from "../types/search.js";
 import { getScaleNotes } from "../core/music/model.js";
-import { NOTE_NAMES, chord, noteName, retune } from "../ui/music.js";
+import { changeOctave, chord, noteName, retune, tonicName } from "../ui/music.js";
 import { Icon } from "./Icon.js";
 
 interface Props {
@@ -23,13 +23,13 @@ export function Configuration({ config: c, onChange, algorithm, setAlgorithm, li
     <fieldset disabled={busy}>
       <legend className="section-label">ARMONÍA Y REGISTRO</legend>
       <div className="field-grid">
-        <label>Tonalidad<select value={c.tonic} onChange={e => onChange(retune(c, +e.target.value, c.scale, octave))}>{NOTE_NAMES.map((name, i) => <option value={i} key={name}>{name}</option>)}</select></label>
+        <label>Tonalidad<select value={c.tonic} onChange={e => onChange(retune(c, +e.target.value, c.scale, octave))}>{Array.from({ length: 12 }, (_, i) => <option value={i} key={i}>{tonicName(i)}</option>)}</select></label>
         <label>Escala<select aria-label="Escala" value={c.scale} onChange={e => onChange(retune(c, c.tonic, e.target.value as SearchConfig["scale"], octave))}><option value="major">Mayor</option><option value="minor">Menor natural</option></select></label>
       </div>
-      <label>Registro<select value={octave} onChange={e => onChange(retune(c, c.tonic, c.scale, +e.target.value))}><option value={3}>Octava 3 · grave</option><option value={4}>Octava 4 · central</option><option value={5}>Octava 5 · aguda</option></select></label>
+      <label>Registro<select value={octave} onChange={e => onChange(changeOctave(c, +e.target.value))}><option value={3}>Octava 3 · grave</option><option value={4}>Octava 4 · central</option><option value={5}>Octava 5 · aguda</option></select></label>
       <div className="field-grid">
-        <label>Nota inicial<select value={c.startPitch} onChange={e => update({ startPitch: +e.target.value })}>{pitches.map(p => <option value={p} key={p}>{noteName(p)}</option>)}</select></label>
-        <label>Nota objetivo<select value={c.targetPitch} onChange={e => update({ targetPitch: +e.target.value })}>{pitches.map(p => <option value={p} key={p}>{noteName(p)}</option>)}</select></label>
+        <label>Nota inicial<select value={c.startPitch} onChange={e => update({ startPitch: +e.target.value })}>{pitches.map(p => <option value={p} key={p}>{noteName(p, c.tonic, c.scale)}</option>)}</select></label>
+        <label>Nota objetivo<select value={c.targetPitch} onChange={e => update({ targetPitch: +e.target.value })}>{pitches.map(p => <option value={p} key={p}>{noteName(p, c.tonic, c.scale)}</option>)}</select></label>
       </div>
       <div className="section-label separator">TIEMPO Y RITMO</div>
       <div className="field"><span>Compases</span><div className="segmented" role="group" aria-label="Compases">{[1, 2, 3, 4].map(b => <button type="button" key={b} aria-pressed={c.bars === b} onClick={() => barsChanged(b)}>{b}</button>)}</div></div>
@@ -49,7 +49,7 @@ export function Configuration({ config: c, onChange, algorithm, setAlgorithm, li
           <label>Alturas mínimas<input type="number" min={1} max={8} value={c.minDistinctPitches} onChange={e => update({ minDistinctPitches: +e.target.value })} /></label>
         </div>
         <label>Duraciones distintas mínimas<input type="number" min={1} max={5} value={c.minDistinctDurations} onChange={e => update({ minDistinctDurations: +e.target.value })} /></label>
-        <div className="field-grid">{([['interval','Intervalo'],['harmony','Armonía'],['repetition','Repetición'],['rest','Silencio']] as const).map(([key,label]) => <label key={key}>Peso · {label}<input type="number" min={0} step={0.5} value={c.weights[key]} onChange={e => update({ weights: { ...c.weights, [key]: +e.target.value } })} /></label>)}</div>
+        <div className="field-grid">{([['interval','Intervalo'],['harmony','Armonía'],['repetition','Repetición'],['rest','Silencio']] as const).map(([key,label]) => <label key={key}>Peso · {label}<input type="number" min={0} max={100} step={0.5} value={c.weights[key]} onChange={e => update({ weights: { ...c.weights, [key]: +e.target.value } })} /></label>)}</div>
         {([['maxExecutionTimeMs','Tiempo máximo (ms)'],['maxExpandedStates','Expansiones máximas'],['maxGeneratedStates','Sucesores máximos'],['maxFrontierSize','Entradas en frontera'],['maxRegisteredStates','Estados registrados']] as const).map(([key,label]) => <label key={key}>{label}<input type="number" min={1} value={limits[key]} onChange={e => setLimits({ ...limits, [key]: +e.target.value })} /></label>)}
       </div></details>
     </fieldset>
