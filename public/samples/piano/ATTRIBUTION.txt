@@ -1,0 +1,14 @@
+Salamander Grand Piano — Alexander Holm
+Licencia de las grabaciones: Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
+
+Distribución MP3: https://github.com/Tonejs/audio/tree/master/salamander
+Información del instrumento: https://github.com/sfzinstruments/SalamanderGrandPiano
+
+MelodyPath incluye una selección de 17 archivos MP3 de la distribución de Tone.js,
+desde C3 hasta C7, descargados el 2026-12-02. Los MP3 se conservan sin modificaciones.
+El manifiesto documenta sus alturas y hashes SHA-256. Se incluyen el README de
+esa distribución (que identifica a Alexander Holm y CC BY 3.0) y la licencia.
+Durante la reproducción se ajustan afinación, intensidad y envolvente.
+Esta selección no contiene todas las capas de velocidad ni ruidos de pedal
+del banco completo. No implica respaldo del autor a MelodyPath.

@@ -1,0 +1,43 @@
+{
+  "algorithm": "astar",
+  "config": {
+    "tonic": 0,
+    "scale": "major",
+    "startPitch": 60,
+    "targetPitch": 67,
+    "minPitch": 60,
+    "maxPitch": 72,
+    "bars": 1,
+    "bpm": 120,
+    "allowedDurations": [
+      4,
+      8,
+      16
+    ],
+    "progression": [
+      {
+        "name": "C",
+        "root": 0,
+        "pitchClasses": [
+          0,
+          4,
+          7
+        ],
+        "start": 0,
+        "duration": 32
+      }
+    ],
+    "allowRests": false,
+    "maxInterval": 4,
+    "maxRepetitions": 2,
+    "minDistinctPitches": 3,
+    "minDistinctDurations": 2,
+    "weights": {
+      "interval": 1,
+      "harmony": 3,
+      "repetition": 2,
+      "rest": 1
+    },
+    "ticksPerQuarter": 8
+  }
+}

@@ -1,0 +1,45 @@
+import { useEffect, useRef, useState } from "react";
+import type { SearchRequest, SearchResult, SearchStatistics } from "../types/search.js";
+import type { SearchWorkerResponse } from "../types/worker.js";
+
+export function useSearch() {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<SearchResult | null>(null);
+  const [progress, setProgress] = useState<SearchStatistics | null>(null);
+  const worker = useRef<Worker | null>(null);
+  const id = useRef(0);
+  const active = useRef<SearchRequest | null>(null);
+  const latestProgress = useRef<SearchStatistics | null>(null);
+  const terminate = () => { id.current++; worker.current?.terminate(); worker.current = null; };
+  useEffect(() => () => { id.current++; worker.current?.terminate(); }, []);
+  function clear() {
+    terminate(); active.current = null; latestProgress.current = null;
+    setBusy(false); setResult(null); setProgress(null);
+  }
+  function end(status: "ERROR" | "CANCELLED", errors?: string[]) {
+    const algorithm = active.current?.algorithm ?? null;
+    terminate(); setBusy(false);
+    setResult({ status, algorithm, ticksPerQuarter: active.current?.config.ticksPerQuarter ?? 2, optimal: false, totalCost: null, melody: null, costBreakdown: null,
+      statistics: latestProgress.current, validation: null, errors });
+  }
+  function run(request: SearchRequest) {
+    clear(); active.current = structuredClone(request); setBusy(true);
+    const requestId = id.current;
+    try {
+      const instance = new Worker(new URL("../workers/search.worker.ts", import.meta.url), { type: "module" });
+      worker.current = instance;
+      instance.onmessage = (event: MessageEvent<SearchWorkerResponse>) => {
+        if (event.data.requestId !== id.current) return;
+        if (event.data.type === "PROGRESS") {
+          latestProgress.current = event.data.statistics; setProgress(event.data.statistics);
+        } else {
+          setResult(event.data.result); setBusy(false); instance.terminate(); worker.current = null;
+        }
+      };
+      instance.onerror = () => { if (id.current === requestId) end("ERROR", ["No se pudo ejecutar el motor de búsqueda."]); };
+      instance.onmessageerror = () => { if (id.current === requestId) end("ERROR", ["No se pudo leer la respuesta del motor."]); };
+      instance.postMessage({ type: "START_SEARCH", requestId, request: active.current });
+    } catch (error) { end("ERROR", [error instanceof Error ? error.message : String(error)]); }
+  }
+  return { busy, result, progress, run, clear, cancel: () => end("CANCELLED") };
+}
