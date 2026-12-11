@@ -1,6 +1,6 @@
 import { ticksPerQuarter } from "../music/rhythm.js";
 import type { CostBreakdown, LimitReason, MusicalEvent, SearchAction, SearchRequest, SearchResult, SearchState, SearchStatistics, SearchStatus } from "../../types/search.js";
-import { createModel, initialState, stateKey } from "./model.js";
+import { COST_SCALE, createModel, initialState, stateKey } from "./model.js";
 import { PriorityQueue } from "./priorityQueue.js";
 import { normalizeRequest, validateRequest } from "./validation.js";
 import { validateSolution } from "./solution.js";
@@ -34,7 +34,9 @@ export function search(input: unknown, options: SearchOptions = {}): SearchResul
   };
   try {
     const model = createModel(config);
-    const h = algorithm === "astar" ? model.heuristic : () => 0;
+    // g y f se acumulan en unidades escaladas (×8, enteros exactos, H-02);
+    // solo se convierten a unidades de presentación al devolver el resultado.
+    const h = algorithm === "astar" ? model.heuristicScaled : () => 0;
     let order = 0;
     const state = initialState();
     const open = new PriorityQueue<Node>((a, b) => a.f - b.f || a.order - b.order);
@@ -51,13 +53,15 @@ export function search(input: unknown, options: SearchOptions = {}): SearchResul
         chain.reverse();
         const melody: MusicalEvent[] = chain.map(n => ({ ...n.action!, start: n.parent!.state.time, velocity: 90 }));
         const costBreakdown: CostBreakdown[] = chain.map(n => model.cost(n.parent!.state, n.action!));
+        const scaledTotal = chain.map(n => model.costScaled(n.parent!.state, n.action!).total)
+          .reduce((sum, c) => sum + c, 0);
         const validation = validateSolution(melody, config);
-        if (!validation.allConstraintsSatisfied || costBreakdown.reduce((sum, c) => sum + c.total, 0) !== node.g) {
+        if (!validation.allConstraintsSatisfied || scaledTotal !== node.g) {
           throw new Error("La solución reconstruida no supera la validación independiente.");
         }
         const stopped = interruption();
         if (stopped) return stopped;
-        return { ...finish("SOLVED"), optimal: true, totalCost: node.g, melody, costBreakdown, validation };
+        return { ...finish("SOLVED"), optimal: true, totalCost: node.g / COST_SCALE, melody, costBreakdown, validation };
       }
       if (statistics.expandedStates >= limits.maxExpandedStates) return finish("STATE_LIMIT", "expanded");
       statistics.expandedStates++;
@@ -68,7 +72,7 @@ export function search(input: unknown, options: SearchOptions = {}): SearchResul
         if (statistics.generatedStates >= limits.maxGeneratedStates) return finish("STATE_LIMIT", "generated");
         const next = model.transition(node.state, action);
         statistics.generatedStates++;
-        const g = node.g + model.cost(node.state, action).total;
+        const g = node.g + model.costScaled(node.state, action).total;
         const key = stateKey(next);
         if (g >= (bestG.get(key) ?? Infinity)) { statistics.discardedDominated++; continue; }
         if (!bestG.has(key) && bestG.size >= limits.maxRegisteredStates) return finish("STATE_LIMIT", "registered");
@@ -84,7 +88,11 @@ export function search(input: unknown, options: SearchOptions = {}): SearchResul
         lastProgress = current;
       }
     }
-    return interruption() ?? finish("NO_SOLUTION");
+    // H-12: OPEN agotada = NO_SOLUTION aunque el reloj alcance el límite justo
+    // después; el agotamiento precede al tiempo. La cancelación conserva su
+    // precedencia: se comprueba antes, como en interruption().
+    if (options.isCancelled?.()) return finish("CANCELLED");
+    return finish("NO_SOLUTION");
   } catch (error) {
     return { ...finish("ERROR"), errors: [error instanceof Error ? error.message : String(error)] };
   }
