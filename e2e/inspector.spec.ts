@@ -41,7 +41,7 @@ test("inspector pegado al piano: pestañas, tooltip y estado conservado", async 
   // Clic: selecciona y muestra el análisis completo en el inspector.
   await page.getByRole("button", { name: "Nota 2: Mi4, 8 ticks" }).click();
   await expect(page.locator(".selected-note")).toContainText("Mi4");
-  await expect(page.getByText("tercera mayor ascendente")).toBeVisible();
+  await expect(page.getByText("tercera mayor ascendente · 4 semitonos", { exact: true })).toBeVisible();
 
   // Secciones colapsables de configuración (ley de Hick: menos a la vez).
   await page.getByText("TIEMPO Y RITMO", { exact: true }).click();
