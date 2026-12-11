@@ -5,7 +5,8 @@
 **Matrícula:** 243704  
 **Área:** Fundamentos de Inteligencia Artificial.  
 **Versión:** 1.1 — Especificación revisada a partir de la retroalimentación técnica.  
-**Estado:** Diseño técnico; implementación y validación experimental pendientes.
+**Estado:** Diseño técnico; implementación y validación experimental pendientes.  
+**Vigencia:** esta es la especificación vigente de MelodyPath. El archivo `MelodyPath_Especificacion_Tecnica.md` (v1.0) es el diseño histórico y no debe usarse como referencia vigente. El README referencia esta versión (auditoría H-15).
 
 Este documento conserva los 22 apartados de la especificación técnica y sustituye las decisiones ambiguas por una planificación de implementación y criterios de validación concretos. Los ejemplos son de diseño; no representan una aplicación implementada ni resultados de rendimiento medidos.
 
@@ -217,21 +218,28 @@ Core v0.1 y producto base: tríadas mayores, menores y disminuidas. El acompaña
 
 ### 6.4. Representación del tiempo musical
 
-La unidad mínima es la corchea (tick).
+La resolución se parametriza con **Q = `ticksPerQuarter`** (ticks por negra). Hay dos resoluciones en uso:
 
-| Figura | Unidades | Segundos a 120 BPM |
-| :---- | ----: | ----: |
-| Redonda | 8 | 2 |
-| Blanca | 4 | 1 |
-| Negra | 2 | 0.5 |
-| Corchea | 1 | 0.25 |
+| Resolución | Q | Ticks por compás | Unidad mínima | Duraciones admitidas |
+| :---- | ---: | ---: | :---- | :---- |
+| Corchea por tick (antigua, formato JSON anterior) | 2 | 8 | Corchea | Subconjuntos de \[1, 2, 4\] |
+| Fusa por tick (vigente en la interfaz) | 8 | 32 | Fusa | Subconjuntos de \[1, 2, 4, 8, 16\] |
 
-Para 4/4:
+| Figura | Ticks (Q=2) | Ticks (Q=8) | Segundos a 120 BPM |
+| :---- | ----: | ----: | ----: |
+| Redonda | 8 | 32 | 2 |
+| Blanca | 4 | 16 | 1 |
+| Negra | 2 | 8 | 0.5 |
+| Corchea | 1 | 4 | 0.25 |
+| Semicorchea | — | 2 | 0.125 |
+| Fusa | — | 1 | 0.0625 |
 
-$$T=8N_{\text{compases}}$$
-$$\text{segundos por tick}=\frac{60}{2\cdot BPM}=\frac{30}{BPM}$$
+Para 4/4, con N compases:
 
-Un compás equivale a 8 ticks y dura $240/BPM$ segundos (2 s a 120 BPM), punto de partida de Core v0.1. Cuatro compases equivalen a 32 ticks y duran $960/BPM$ segundos (8 s a 120 BPM). La redonda se incluye como referencia teórica; las duraciones admitidas inicialmente son subconjuntos de \[1, 2, 4\]. El tempo modifica la reproducción, pero no el espacio de búsqueda mientras las reglas dependan de unidades musicales.
+$$T=4QN_{\text{compases}}$$
+$$\Delta t=\frac{60}{BPM\cdot Q}\text{ segundos por tick}$$
+
+Con Q=2, un compás equivale a 8 ticks y dura $240/BPM$ segundos (2 s a 120 BPM), punto de partida de Core v0.1; cuatro compases equivalen a 32 ticks y duran $960/BPM$ segundos (8 s a 120 BPM). Con Q=8, un compás equivale a 32 ticks y dura lo mismo en segundos ($960/BPM$ por compás): cambia la subdivisión, no la duración musical. La redonda se incluye como referencia teórica. El tempo modifica la reproducción, pero no el espacio de búsqueda mientras las reglas dependan de unidades musicales. `SearchResult.ticksPerQuarter` identifica las unidades del resultado. Los JSON anteriores, sin `ticksPerQuarter` (o con valor 2), conservan la resolución antigua; para convertirlos, fijar el valor a 8 y multiplicar por cuatro `allowedDurations`, `Chord.start` y `Chord.duration`, sin cambiar tempo ni pesos. Ambos fixtures de referencia (`fixtures/core-reference.json` con Q=2 y `fixtures/fine-reference.json` con Q=8) conservan el costo óptimo 10 y 2 segundos a 120 BPM (auditoría §18, H-09).
 
 ## 7\. Estructuras de datos
 
@@ -598,6 +606,8 @@ $$S'=(t+d,p,0,V,D)$$
 
 El silencio interrumpe las repeticiones consecutivas, pero conserva la última altura sonora para calcular el siguiente intervalo. Cuando $r=0$, una nueva nota inicia una cuenta de 1 incluso si coincide con $p$.
 
+**Cambio documentado (auditoría §28, H-09):** la propuesta original definía la transición de silencio como $S'=(t+d,p,r,V,D)$, conservando el contador de repeticiones tras el silencio. Esta especificación y el código (`src/core/search/model.ts`, `transition`) definen $S'=(t+d,p,0,V,D)$. Ambas definiciones no son equivalentes; se documenta el cambio sin presentarlo como si siempre hubiera sido así. La definición vigente es razonable si un silencio interrumpe las repeticiones consecutivas, pero una revisión del código no modifica por sí sola la propuesta aceptada: queda registrado aquí como decisión explícita.
+
 ### 8.5. Estado objetivo
 
 Deben cumplirse simultáneamente:
@@ -632,7 +642,7 @@ Para la primera nota, $I=0$. Favorece movimientos cortos sin prohibir saltos vá
 
 $$H(q,t)=\begin{cases}0 & \text{nota del acorde}\\2 & \text{nota ajena en tiempo fuerte}\\1 & \text{nota ajena en tiempo débil}\end{cases}$$
 
-Modelo simplificado de 4/4: primero y tercero se consideran fuertes (ticks 0 y 4 de cada compás).
+Modelo simplificado de 4/4: primero y tercero se consideran fuertes (ticks 0 y 4 de cada compás con Q=2; ticks 0 y 16 con Q=8; en el código, `s.time % (quarterTicks * 2) === 0`).
 
 | Subdivisión | 1 | & | 2 | & | 3 | & | 4 | & |
 | :---- | :---- | :---- | :---- | :---- | :---- | :---- | :---- | :---- |
@@ -656,9 +666,9 @@ Do4 → Mi4 en las mismas condiciones cuesta 5 (1 \+ 4 \+ 0 \+ 0). A\* no elige 
 
 ### 9.4. Costo de silencio
 
-$$c_{\text{silencio}}(d)=1+\delta d$$
+$$c_{\text{silencio}}(d)=1+\delta d\frac{2}{Q}$$
 
-$\delta$ es el peso de penalización por duración del silencio.
+$d$ es la duración del silencio en ticks y $\delta$ el peso de penalización por duración del silencio. La duración se normaliza a corcheas (factor $2/Q$) para conservar el costo musical al cambiar de resolución: con Q=2 es $1+\delta d$ y con Q=8 es $1+\delta d/4$. En el código (`src/core/search/model.ts`, `cost`): `rest = weights.rest * duration * 2 / quarterTicks`.
 
 ### 9.5. Costo acumulado
 
@@ -851,9 +861,12 @@ Ambos pueden compartir el motor, las restricciones, los costos y la representaci
 
 $$|S|\leq (T+1)(P+1)({R}_{\max\limits_{}}+1){2}^{P}{2}^{K}$$
 
-$P$ es la cantidad de alturas y $K$ el número de duraciones disponibles. Para cuatro compases, ocho alturas, tres duraciones y dos repeticiones máximas:
+$P$ es la cantidad de alturas y $K$ el número de duraciones disponibles, con $T=4QN$ (véase §6.4). Para cuatro compases, ocho alturas y dos repeticiones máximas:
 
-$$33\cdot9\cdot3\cdot256\cdot8=1\,824\,768$$
+| Resolución | T | K | Cota teórica |
+| :---- | ---: | ---: | ---: |
+| Antigua (Q=2) | 32 | 3 | $$33\cdot9\cdot3\cdot256\cdot8=1\,824\,768$$ |
+| Vigente (Q=8) | 128 | 5 | $$129\cdot9\cdot3\cdot256\cdot32=28\,532\,736$$ |
 
 Es una cota superior; muchos estados no son alcanzables. No representa estados que el programa necesariamente visite ni consumo real de memoria. El espacio de estados es finito y acíclico porque cada acción incrementa $t$ en una duración positiva.
 
@@ -868,6 +881,8 @@ Para ${R}_{\max\limits_{}}=2$ y $K=3$, los límites superiores calculados son:
 | C — Ampliación | 2 | 8 | 940 032 |
 | D — Producto base | 4 | 8 | 1 824 768 |
 | E — Estrés posterior opcional | 4 | 15 | 415 236 096 |
+
+Las cifras de esta tabla corresponden a la resolución antigua (Q=2, corchea por tick). Con la resolución vigente (Q=8, fusa por tick), T=128 y K=5, el nivel D (4 compases, 8 alturas) pasa a 28 532 736 (véase §11.4).
 
 Las cifras resultan de la fórmula anterior; no son mediciones. Los niveles A y B pertenecen a E1. Los niveles C y D se habilitan progresivamente en E2/E4; E es una prueba de estrés fuera de alcance obligatorio, no una promesa de que se resolverá dentro de los límites.
 
@@ -1297,6 +1312,8 @@ Todos los archivos de `core` deben poder ejecutarse y probarse sin cargar React 
 | Cumplimiento de restricciones | Booleano o porcentaje de verificaciones cumplidas. |
 
 La compatibilidad armónica se calculará sobre eventos sonoros, excluyendo silencios. Registrar las mismas definiciones y denominadores en todos los casos.
+
+El protocolo se ejecuta con `npm run benchmark` (`scripts/benchmark.ts`): 1 ejecución de calentamiento y 5 repeticiones medidas por escenario y algoritmo; resultados en `docs/benchmark/benchmark-YYYY-MM-DD.json` y `.csv`, y reporte en `docs/reporte-benchmark.tex` (auditoría H-08 / P1-07). La evaluación auditiva queda como pendiente explícita de E4 (véase el reporte); no se afirma ninguna escucha no realizada.
 
 ### 17.3. Comparación experimental
 

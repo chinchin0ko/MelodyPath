@@ -1,0 +1,256 @@
+% MelodyPath — Reporte de benchmark reproducible
+% Auditoría integral 2026-12-11: hallazgo H-08, acción P1-07.
+% Generado a partir de docs/benchmark/benchmark-2026-12-11.json/.csv
+% (corrida real del 2026-12-11 con scripts/benchmark.ts).
+% Compilación pendiente: en la máquina de trabajo no hay pdflatex ni
+% latexmk instalados; compilar con: latexmk -pdf docs/reporte-benchmark.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[spanish]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{hyperref}
+\geometry{margin=2.5cm}
+\title{MelodyPath --- Reporte de benchmark reproducible}
+\author{Juan Manuel Camacho Gómez --- Matrícula 243704}
+\date{11 de diciembre de 2026}
+\begin{document}
+\maketitle
+
+\section{Resumen}
+Este reporte documenta el benchmark reproducible de MelodyPath (v0.3.0, E2),
+creado como corrección del hallazgo H-08 de la auditoría integral del
+11 de diciembre de 2026 (acción P1-07). El script
+\texttt{scripts/benchmark.ts} ejecuta A* y búsqueda de costo uniforme
+(UCS) sobre seis escenarios definidos, con 1 ejecución de calentamiento y
+5 repeticiones medidas por escenario y algoritmo (60 ejecuciones medidas
+en total). Los resultados reales están en
+\texttt{docs/benchmark/benchmark-2026-12-11.json} y
+\texttt{docs/benchmark/benchmark-2026-12-11.csv}.
+
+Los dos escenarios de referencia reproducen los costos de la auditoría:
+costo 10 en 1 compás y costo 25 en 4 compases (C--Am--F--G), con el mismo
+costo óptimo para A* y UCS. A* reduce las expansiones 83,33\,\% en 1 compás
+y 87,58\,\% en 4 compases respecto a UCS. Se registran también
+terminaciones limitadas (\texttt{STATE\_LIMIT},
+\texttt{FRONTIER\_LIMIT}) y un caso sin solución (\texttt{NO\_SOLUTION}),
+no solo ejecuciones exitosas.
+
+\section{Protocolo}
+\begin{itemize}
+  \item \textbf{Ejecución:} \texttt{npm run benchmark} (usa \texttt{tsx
+  scripts/benchmark.ts}); mide el motor con \texttt{search()} directamente,
+  sin precarga de audio ni renderizado.
+  \item \textbf{Repeticiones:} 1 calentamiento + 5 medidas por escenario y
+  algoritmo. Se reporta la mediana y el rango (mín.--máx.) del tiempo de
+  pared; las expansiones, sucesores, estados registrados y costos son
+  deterministas para una misma configuración.
+  \item \textbf{Comparación controlada:} misma configuración, restricciones,
+  costos, presupuestos, orden de acciones y criterio de desempate; solo
+  cambia la heurística ($f=g+h$ en A*, $f=g$ en UCS).
+  \item \textbf{Métricas musicales:} calculadas con las funciones del
+  núcleo existentes --- \texttt{validateSolution()} (diversidad de alturas
+  y duraciones, compatibilidad armónica) y \texttt{secondsPerTick()} ---
+  más semitonos acumulados, intervalo máximo, silencios, densidad
+  (notas por compás) y duración media de nota, según las definiciones de
+  la especificación v1.1 §17.2. No se inventa ninguna métrica.
+  \item \textbf{Terminaciones limitadas:} una ejecución limitada se informa
+  como tal; no es evidencia de inexistencia de solución ni de que el otro
+  costo sea superior.
+\end{itemize}
+
+\section{Ambiente de la corrida}
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+\toprule
+Campo & Valor \\
+\midrule
+Fecha & 2026-12-11 \\
+Node.js & v26.13.1 \\
+Sistema operativo & Linux 7.3.6-3-cachyos (linux x64) \\
+CPU & 12th Gen Intel(R) Core(TM) i5-12500H, 16 núcleos \\
+Memoria total & 15,2 GiB \\
+Versión del proyecto & 0.3.0 \\
+Commit & \texttt{6caede0307b60ba9245b8983d775a374359f994f} \\
+\bottomrule
+\end{tabular}
+\caption{Ambiente registrado por el propio script en el JSON.}
+\end{table}
+
+\noindent Los tiempos son orientativos y dependen de la carga de la
+máquina; no deben compararse con mediciones de otro hardware. La
+reproducibilidad de este reporte consiste en que, en el mismo ambiente y
+con el mismo commit, las expansiones, los sucesores y los costos son
+idénticos, y los tiempos quedan en el mismo orden de magnitud.
+
+\section{Escenarios}
+Todos los escenarios usan Do mayor, Do4 inicial y Sol4 objetivo, rango
+MIDI 60--72, Q=8 (fusa por tick), 120 BPM, pesos
+(intervalo, armonía, repetición, silencio) = (1, 3, 2, 1) y repeticiones
+máximas 2.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{p{3.6cm}p{8.6cm}}
+\toprule
+Escenario & Configuración \\
+\midrule
+\texttt{ref-1-compas} & 1 compás, acorde C, duraciones [4, 8, 16], sin
+silencios, salto máximo 4, diversidad mínima 3 alturas / 2 duraciones.
+Equivale a \texttt{fixtures/fine-reference.json}. \\
+\texttt{ref-4-compases} & 4 compases C--Am--F--G, duraciones [4, 8, 16],
+silencios habilitados, salto máximo 7, diversidad mínima 5 alturas /
+2 duraciones. \\
+\texttt{con-silencios-1-compas} & Como \texttt{ref-1-compas} pero con
+silencios habilitados. \\
+\texttt{denso-4-compases-limitado} & 4 compases C--Am--F--G con las cinco
+figuras [1, 2, 4, 8, 16], silencios habilitados, salto máximo 7,
+diversidad mínima 5 alturas / 3 duraciones,
+\texttt{maxExpandedStates}=500. \\
+\texttt{frontera-4-compases-limitada} & Como \texttt{ref-4-compases} pero
+con \texttt{maxFrontierSize}=20. \\
+\texttt{sin-solucion-salto-cero} & 1 compás, salto máximo 0: con salto cero
+solo puede repetirse Do4, así que Sol4 es inalcanzable. \\
+\bottomrule
+\end{tabular}
+\caption{Escenarios definidos en \texttt{scripts/benchmark.ts}.}
+\end{table}
+
+\section{Resultados computacionales}
+Medianas de 5 repeticiones. Tiempo = tiempo de pared alrededor de
+\texttt{search()} (mediana; rango mín.--máx. entre paréntesis).
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Escenario & Alg. & Estado & Costo & Expand. & Sucesores & Tiempo (ms) \\
+\midrule
+ref-1-compas & A* & SOLVED & 10 & 7 & 54 & 0,988 (0,676--1,065) \\
+ref-1-compas & UCS & SOLVED & 10 & 42 & 320 & 1,819 (1,284--3,678) \\
+ref-4-compases & A* & SOLVED & 25 & 2\,265 & 44\,733 & 96,668 (82,071--105,088) \\
+ref-4-compases & UCS & SOLVED & 25 & 18\,238 & 324\,279 & 467,039 (314,323--628,657) \\
+con-silencios-1-compas & A* & SOLVED & 10 & 7 & 67 & 0,132 (0,116--0,165) \\
+con-silencios-1-compas & UCS & SOLVED & 10 & 113 & 794 & 0,882 (0,853--0,939) \\
+denso-4-compases-limitado & A* & STATE\_LIMIT & --- & 500 & 17\,288 & 16,486 (16,154--25,490) \\
+denso-4-compases-limitado & UCS & STATE\_LIMIT & --- & 500 & 12\,677 & 14,757 (13,860--15,752) \\
+frontera-4-compases-limitada & A* & FRONTIER\_LIMIT & --- & 3 & 23 & 0,139 (0,124--0,165) \\
+frontera-4-compases-limitada & UCS & FRONTIER\_LIMIT & --- & 3 & 24 & 0,121 (0,119--0,130) \\
+sin-solucion-salto-cero & A* & NO\_SOLUTION & --- & 9 & 11 & 0,122 (0,120--0,160) \\
+sin-solucion-salto-cero & UCS & NO\_SOLUTION & --- & 9 & 11 & 0,118 (0,116--0,199) \\
+\bottomrule
+\end{tabular}
+\caption{Resultados computacionales (medianas). Los casos limitados
+terminan por el presupuesto indicado: \texttt{expanded} en el caso denso
+y \texttt{frontier} en el caso de frontera.}
+\end{table}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Escenario & Alg. & Estados reg. & Frontera máx. & Descartados dominados \\
+\midrule
+ref-1-compas & A* & 40 & 34 & 15 \\
+ref-1-compas & UCS & 151 & 117 & 163 \\
+ref-4-compases & A* & 10\,465 & 9\,420 & 32\,925 \\
+ref-4-compases & UCS & 47\,786 & 36\,529 & 267\,308 \\
+con-silencios-1-compas & A* & 53 & 46 & 15 \\
+con-silencios-1-compas & UCS & 279 & 175 & 503 \\
+denso-4-compases-limitado & A* & 6\,453 & 6\,070 & 10\,719 \\
+denso-4-compases-limitado & UCS & 3\,177 & 2\,772 & 9\,408 \\
+\bottomrule
+\end{tabular}
+\caption{Estados registrados (bestG) y frontera máxima (medianas).
+Las cifras completas por repetición, incluidos los descartes, están en
+el CSV.}
+\end{table}
+
+\section{Resultados musicales}
+Solo para las ejecuciones \texttt{SOLVED}. La compatibilidad armónica es
+la fracción de notas pertenecientes al acorde activo; la densidad es el
+número de notas por compás.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Escenario & Notas & Sil. & Alt. & Dur. & Semit. & Int. máx. & Compat. & Dens. \\
+\midrule
+ref-1-compas (A*/UCS) & 3 & 0 & 3 & 2 & 7 & 4 & 1,00 & 3,0 \\
+ref-4-compases (A*/UCS) & 8 & 2 & 5 & 2 & 11 & 4 & 1,00 & 2,0 \\
+con-silencios-1-compas (A*/UCS) & 3 & 0 & 3 & 2 & 7 & 4 & 1,00 & 3,0 \\
+\bottomrule
+\end{tabular}
+\caption{Perfil musical de las soluciones. A* y UCS devuelven la misma
+melodía óptima en cada escenario: 3 notas en 1 compás (2 s a 120 BPM) y
+8 notas + 2 silencios en 4 compases (8 s). La duración media de nota es
+10,67 ticks en 1 compás y 15 ticks en 4 compases.}
+\end{table}
+
+\section{Discusión}
+\begin{itemize}
+  \item \textbf{Optimalidad coincidente.} En los tres escenarios
+  resueltos, A* y UCS alcanzan el mismo costo (10, 25 y 10). Esto es lo
+  esperado: ambos comparten motor, restricciones y costos; solo cambia la
+  heurística.
+  \item \textbf{Beneficio de la heurística.} A* reduce las expansiones
+  83,33\,\% en 1 compás (7 frente a 42) y 87,58\,\% en 4 compases
+  (2\,265 frente a 18\,238); los sucesores generados bajan 83,13\,\% y
+  86,21\,\%, y el tiempo mediano 45,7\,\% y 79,3\,\%,
+  respectivamente. Son reducciones en estos casos concretos, no una
+  mejora universal ni una medida de calidad musical.
+  \item \textbf{Silencios permitidos, no usados.} En
+  \texttt{con-silencios-1-compas} la solución óptima sigue sin usar
+  silencios (3 notas, costo 10), pero el espacio crece: UCS pasa de 42 a
+  113 expansiones. En 4 compases la solución óptima sí usa 2 silencios.
+  \item \textbf{Casos limitados.} Con las cinco figuras y
+  \texttt{maxExpandedStates}=500, la búsqueda de 4 compases se detiene
+  por presupuesto tras generar 17\,288 sucesores (A*) sin llegar a la
+  meta: el límite cumple su función de acotar el consumo. Con
+  \texttt{maxFrontierSize}=20, la frontera se agota tras solo 3
+  expansiones. Ninguno de estos resultados afirma que no exista
+  solución; solo que el presupuesto se agotó.
+  \item \textbf{Caso sin solución.} Con salto máximo 0, la búsqueda
+  agota la frontera en 9 expansiones y devuelve \texttt{NO\_SOLUTION}
+  en ambos algoritmos: la terminación es correcta y distinguible de un
+  límite.
+  \item \textbf{Tiempos pequeños, ruido relativo.} En 1 compás los
+  tiempos son sub-milisegundo y el rango relativo es amplio (por
+  ejemplo, A* en ref-1-compas: 0,676--1,065 ms); en ese escenario lo
+  informativo son las expansiones y el costo, no el tiempo. En 4
+  compases la diferencia de tiempo entre A* y UCS es estable en las 5
+  repeticiones.
+\end{itemize}
+
+\section{Evaluación auditiva --- pendiente explícita}
+\textbf{No se realizó ninguna evaluación auditiva en esta corrida.} Las
+melodías generadas no fueron escuchadas ni valoradas musicalmente; los
+perfiles de la sección anterior (densidad, semitonos, compatibilidad)
+son medidas numéricas, no un juicio de calidad musical. Queda pendiente
+para E4: escuchar las soluciones de referencia (1 y 4 compases),
+valorar densidad, variedad, movimientos y adecuación a la progresión, y
+registrar esa valoración con fecha y oyente. Este reporte no afirma
+ninguna escucha que no haya ocurrido.
+
+\section{Limitaciones y reproducibilidad}
+\begin{itemize}
+  \item Una sola máquina y un solo día de medición; los tiempos no son
+  comparables con otro hardware. Las expansiones, sucesores y costos sí
+  son deterministas y reproducibles con el mismo commit.
+  \item El benchmark mide el motor en Node.js, no la aplicación en el
+  navegador (sin Worker, audio ni renderizado).
+  \item Los escenarios cubren 1 y 4 compases con la configuración de
+  referencia; no son una exploración exhaustiva del espacio de
+  configuraciones.
+  \item Para reproducir: \texttt{git checkout 6caede0} (o el commit de
+  integración que se indique), \texttt{npm ci} y
+  \texttt{npm run benchmark}. Las salidas se escriben en
+  \texttt{docs/benchmark/} con la fecha en el nombre de archivo.
+\end{itemize}
+
+\end{document}

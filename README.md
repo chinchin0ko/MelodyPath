@@ -2,6 +2,8 @@
 
 Estudio musical local para configurar, generar, visualizar y escuchar melodías mediante A* y búsqueda de costo uniforme. Incluye el motor independiente de E1 y la aplicación de E2 en React, Vite y Web Audio.
 
+**Especificación vigente:** `MelodyPath_Especificacion_Tecnica_v1.1.md` (v1.1). El archivo `MelodyPath_Especificacion_Tecnica.md` (v1.0) es el diseño histórico y no debe usarse como referencia vigente (H-15).
+
 ## Abrir la aplicación
 
 Entorno utilizado: Node.js 26.13.1 y npm 12.2.3. Las versiones exactas están en `package-lock.json`.
@@ -28,9 +30,12 @@ npm run typecheck
 npm test
 npm run build
 npm run test:e2e
+npm run benchmark
 ```
 
 Las pruebas de navegador utilizan Chromium de Playwright. Si no está instalado, ejecuta `npx playwright install chromium`. `test:e2e` inicia y detiene una vista previa de `dist` en el puerto 4173: ejecuta `build` antes de probar cambios. Para revisar manualmente la compilación usa `npm run preview`.
+
+La integración continua (`.github/workflows/ci.yml`) ejecuta `typecheck`, las pruebas de Vitest y `build` en cada push y pull request, con `npm audit` informativo (no bloqueante) y los registros conservados como artefactos.
 
 ## Conservar el flujo JSON de E1
 
@@ -55,7 +60,28 @@ Las pruebas cubren el ejemplo de costo 10, la heurística frente a costos exacto
 
 ## Resolución rítmica
 
-La interfaz usa una fusa por tick: **8 ticks por negra y 32 por compás de 4/4**.
+La resolución se parametriza con **Q = `ticksPerQuarter`** (ticks por negra). Hay dos resoluciones en uso:
+
+| Resolución | Q | Ticks por compás | Unidad mínima |
+| --- | ---: | ---: | --- |
+| Corchea por tick (antigua, formato JSON anterior) | 2 | 8 | Corchea |
+| Fusa por tick (vigente en la interfaz) | 8 | 32 | Fusa |
+
+Fórmulas generalizadas, con Q ticks por negra y N compases (H-09):
+
+- Tiempo total: **T = 4·Q·N** ticks.
+- Segundos por tick: **Δt = 60 / (BPM · Q)**.
+- Costo de silencio de duración d ticks: **c = 1 + δ·d·(2/Q)**, donde δ es el peso de silencio. La duración se normaliza a corcheas para conservar el costo musical al cambiar de resolución: con Q=2 es 1 + δ·d y con Q=8 es 1 + δ·d/4.
+- Cota del espacio de estados: **|S| ≤ (T+1)(P+1)(Rmax+1)·2^P·2^K**, con P alturas, K duraciones distintas y Rmax repeticiones máximas. Es una cota superior, no estados realmente alcanzados ni memoria medida.
+
+Ejemplo — 4 compases, 8 alturas, Rmax = 2:
+
+| Resolución | T | K | Cota teórica |
+| --- | ---: | ---: | ---: |
+| Antigua (Q=2) | 32 | 3 | 1 824 768 |
+| Vigente (Q=8) | 128 | 5 | 28 532 736 |
+
+Tabla de figuras con la resolución vigente (Q=8):
 
 | Figura | Ticks | Tiempos de negra | Duración a 120 BPM |
 | --- | ---: | ---: | ---: |
@@ -67,9 +93,32 @@ La interfaz usa una fusa por tick: **8 ticks por negra y 32 por compás de 4/4**
 
 Selecciona las figuras en **Figuras permitidas**. La cuadrícula adapta su subdivisión a la figura más corta y la nota seleccionada muestra su figura y duración en tiempos. Permitir una figura no obliga al motor a utilizarla: para exigir variedad aumenta **Duraciones distintas mínimas**, hasta cinco. Las figuras cortas pueden ampliar la búsqueda; siguen aplicándose los presupuestos y la cancelación.
 
-En solicitudes nuevas usa `config.ticksPerQuarter: 8`, duraciones tomadas de `[1,2,4,8,16]` y acordes de 32 ticks por compás. La fórmula temporal es `60 / (BPM * ticksPerQuarter)` segundos por tick. `SearchResult.ticksPerQuarter` identifica las unidades del resultado y es `null` para entradas rechazadas.
+En solicitudes nuevas usa `config.ticksPerQuarter: 8`, duraciones tomadas de `[1,2,4,8,16]` y acordes de 32 ticks por compás. `SearchResult.ticksPerQuarter` identifica las unidades del resultado y es `null` para entradas rechazadas.
 
 Los JSON anteriores, sin `ticksPerQuarter` (o con valor 2), siguen usando una corchea por tick y 8 ticks por compás. Para convertirlos a la resolución nueva, fija el valor a 8 y multiplica por cuatro `allowedDurations`, `Chord.start` y `Chord.duration`. No cambies tempo ni pesos. La penalización de silencios se calcula en unidades de corchea para conservar su costo musical. El ejemplo anterior permanece en `fixtures/core-reference.json`; su equivalente nuevo está en `fixtures/fine-reference.json`. Ambos conservan el costo óptimo 10 y la duración de 2 segundos a 120 BPM.
+
+### Transición de silencio: cambio documentado
+
+El silencio reinicia el contador de repeticiones: **S' = (t+d, p, 0, V, D)** — conserva la última altura sonora `p` para el siguiente intervalo, pero pone el contador `r` a 0, de modo que la siguiente nota con esa misma altura inicia una cuenta de 1.
+
+Esto es un **cambio respecto a la propuesta original**, que definía S' = (t+d, p, r, V, D), conservando el contador tras el silencio. Ambas definiciones no son equivalentes; la vigente (especificación v1.1 §8.4 y código en `src/core/search/model.ts`) es la que se documenta aquí, sin presentarla como si siempre hubiera sido así (auditoría §28, H-09).
+
+## Benchmark reproducible
+
+`npm run benchmark` ejecuta A* y costo uniforme sobre seis escenarios definidos en `scripts/benchmark.ts` (referencias de 1 y 4 compases, un caso con silencios, dos casos limitados por presupuesto/frontera y un caso sin solución), con 1 ejecución de calentamiento y 5 repeticiones medidas por escenario y algoritmo. Escribe los resultados reales en `docs/benchmark/benchmark-2026-12-11.json` y `.csv`, y el reporte con protocolo, ambiente y discusión en `docs/reporte-benchmark.tex` (H-08 / P1-07).
+
+Resultados de la corrida del 2026-12-11 (medianas de 5 repeticiones; tiempos orientativos, expansiones y costos deterministas):
+
+| Escenario | A* costo | A* expandidos | A* mediana | UCS costo | UCS expandidos | UCS mediana |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Referencia 1 compás | 10 | 7 | 0,988 ms | 10 | 42 | 1,819 ms |
+| Referencia 4 compases C–Am–F–G | 25 | 2 265 | 96,668 ms | 25 | 18 238 | 467,039 ms |
+| Con silencios, 1 compás | 10 | 7 | 0,132 ms | 10 | 113 | 0,882 ms |
+| Denso 4 compases, limitado | STATE_LIMIT | 500 | 16,486 ms | STATE_LIMIT | 500 | 14,757 ms |
+| Frontera 4 compases, limitada | FRONTIER_LIMIT | 3 | 0,139 ms | FRONTIER_LIMIT | 3 | 0,121 ms |
+| Sin solución, salto cero | NO_SOLUTION | 9 | 0,122 ms | NO_SOLUTION | 9 | 0,118 ms |
+
+La evaluación auditiva de las melodías generadas queda como **pendiente explícita** de E4: no se afirma ninguna escucha que no haya ocurrido.
 
 ## Audio y atribución
 
@@ -87,6 +136,9 @@ El navegador requiere una interacción para activar el audio. Las notas se progr
 - `src/components/`, `src/ui/`, `src/App.tsx`: configuración, secuenciador y estudio.
 - `tests/`: pruebas del núcleo y de la línea temporal.
 - `e2e/`: pruebas de la aplicación compilada en Chromium.
+- `scripts/benchmark.ts`: benchmark reproducible (H-08).
+- `docs/benchmark/`: resultados JSON/CSV del benchmark.
+- `docs/reporte-benchmark.tex`: reporte LaTeX del benchmark.
 
 ## Decisiones y límites
 

@@ -1,0 +1,46 @@
+# MelodyPath — CI (auditoría H-17 / P2-04).
+# Typecheck + pruebas Vitest + build en cada push y pull request.
+# `npm audit` es informativo (no bloqueante). Los registros de cada paso
+# se conservan como artefactos del workflow.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci 2>&1 | tee install.log
+
+      - name: Typecheck
+        run: npm run typecheck 2>&1 | tee typecheck.log
+
+      - name: Tests (Vitest)
+        run: npm test 2>&1 | tee test.log
+
+      - name: Build
+        run: npm run build 2>&1 | tee build.log
+
+      - name: Audit dependencies (informativo, no bloqueante)
+        run: npm audit --audit-level=high 2>&1 | tee audit.log
+        continue-on-error: true
+
+      - name: Conservar registros
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-logs
+          path: "*.log"
+          if-no-files-found: warn
