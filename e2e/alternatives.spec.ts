@@ -15,6 +15,7 @@ test("alternativas distintas en Worker y exportación MIDI válida", async ({ pa
   await expect(page.getByRole("button", { name: "Nota 2: Mi4, 8 ticks" })).toBeVisible();
   await expect(page.locator(".optimal-badge")).toBeVisible();
 
+  await page.getByRole("tab", { name: "Alternativas" }).click();
   await page.getByRole("button", { name: "Buscar alternativas" }).click();
   await expect(page.getByRole("button", { name: "Alternativa 1 · Óptima · costo 10" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Alternativa 2 · Alternativa · costo 10" })).toBeVisible();
@@ -31,6 +32,7 @@ test("alternativas distintas en Worker y exportación MIDI válida", async ({ pa
   await expect(page.locator(".optimal-badge")).toBeVisible();
 
   const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("tab", { name: "Exportar" }).click();
   await page.getByRole("button", { name: "Exportar MIDI (.mid)" }).click();
   const download = await downloadPromise;
   // En chrome-headless-shell el nombre sugerido de una descarga blob: es

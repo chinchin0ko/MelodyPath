@@ -21,7 +21,8 @@ export function Configuration({ config: c, onChange, algorithm, setAlgorithm, li
     <div className="panel-title"><Icon name="sliders" /><h2>Tu punto de partida</h2></div>
     <p className="muted sidebar-intro">Define el espacio. Explora las posibilidades.</p>
     <fieldset disabled={busy}>
-      <legend className="section-label">ARMONÍA Y REGISTRO</legend>
+      <details className="config-section" open>
+      <summary className="section-label">ARMONÍA Y REGISTRO</summary>
       <div className="field-grid">
         <label>Tonalidad<select value={c.tonic} onChange={e => onChange(retune(c, +e.target.value, c.scale, octave))}>{Array.from({ length: 12 }, (_, i) => <option value={i} key={i}>{tonicName(i)}</option>)}</select></label>
         <label>Escala<select aria-label="Escala" value={c.scale} onChange={e => onChange(retune(c, c.tonic, e.target.value as SearchConfig["scale"], octave))}><option value="major">Mayor</option><option value="minor">Menor natural</option></select></label>
@@ -31,7 +32,9 @@ export function Configuration({ config: c, onChange, algorithm, setAlgorithm, li
         <label>Nota inicial<select value={c.startPitch} onChange={e => update({ startPitch: +e.target.value })}>{pitches.map(p => <option value={p} key={p}>{noteName(p, c.tonic, c.scale)}</option>)}</select></label>
         <label>Nota objetivo<select value={c.targetPitch} onChange={e => update({ targetPitch: +e.target.value })}>{pitches.map(p => <option value={p} key={p}>{noteName(p, c.tonic, c.scale)}</option>)}</select></label>
       </div>
-      <div className="section-label separator">TIEMPO Y RITMO</div>
+      </details>
+      <details className="config-section" open>
+      <summary className="section-label">TIEMPO Y RITMO</summary>
       <div className="field"><span>Compases</span><div className="segmented" role="group" aria-label="Compases">{[1, 2, 3, 4].map(b => <button type="button" key={b} aria-pressed={c.bars === b} onClick={() => barsChanged(b)}>{b}</button>)}</div></div>
       <label>Figuras permitidas</label>
       <div className="rhythm-options">{RHYTHM_FIGURES.map(({ ticks: value, symbol, name, beats }) => <label key={value} className={c.allowedDurations.includes(+value) ? "rhythm selected" : "rhythm"}>
@@ -40,7 +43,9 @@ export function Configuration({ config: c, onChange, algorithm, setAlgorithm, li
           update({ allowedDurations: durations, minDistinctDurations: Math.max(1, Math.min(c.minDistinctDurations, durations.length)) });
         }} /><span className="music-symbol">{symbol}</span><span>{name}</span><small>{beats}</small></label>)}</div>
       <label className="check-label"><input type="checkbox" checked={c.allowRests} onChange={e => update({ allowRests: e.target.checked })} />Incluir silencios</label>
-      <div className="section-label separator">BÚSQUEDA</div>
+      </details>
+      <details className="config-section" open>
+      <summary className="section-label">BÚSQUEDA</summary>
       <label>Algoritmo<select aria-label="Algoritmo" value={algorithm} onChange={e => setAlgorithm(e.target.value as SearchAlgorithm)}><option value="astar">A* · búsqueda heurística</option><option value="uniform_cost">Costo uniforme</option></select></label>
       <label className="range-label"><span>Salto máximo <strong>{c.maxInterval} semitonos</strong></span><input type="range" min={0} max={12} value={c.maxInterval} onChange={e => update({ maxInterval: +e.target.value })} /></label>
       <details><summary>Restricciones y presupuestos</summary><div className="advanced-fields">
@@ -52,6 +57,7 @@ export function Configuration({ config: c, onChange, algorithm, setAlgorithm, li
         <div className="field-grid">{([['interval','Intervalo'],['harmony','Armonía'],['repetition','Repetición'],['rest','Silencio']] as const).map(([key,label]) => <label key={key}>Peso · {label}<input type="number" min={0} max={100} step={0.5} value={c.weights[key]} onChange={e => update({ weights: { ...c.weights, [key]: +e.target.value } })} /></label>)}</div>
         {([['maxExecutionTimeMs','Tiempo máximo (ms)'],['maxExpandedStates','Expansiones máximas'],['maxGeneratedStates','Sucesores máximos'],['maxFrontierSize','Entradas en frontera'],['maxRegisteredStates','Estados registrados']] as const).map(([key,label]) => <label key={key}>{label}<input type="number" min={1} value={limits[key]} onChange={e => setLimits({ ...limits, [key]: +e.target.value })} /></label>)}
       </div></details>
+      </details>
     </fieldset>
     {errors.length > 0 && <div role="alert" className="validation-errors">{errors.map(e => <p key={e}>{e}</p>)}</div>}
     <button className={busy ? "button cancel-button" : "button primary generate"} onClick={busy ? onCancel : onGenerate} disabled={!busy && errors.length > 0}><Icon name={busy ? "close" : "spark"} />{busy ? "Cancelar búsqueda" : "Generar melodía"}</button>
