@@ -1,11 +1,20 @@
 import { ticksPerBar, ticksPerQuarter, durationName } from "./core/music/rhythm.js";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Configuration } from "./components/Configuration.js";
 import { PianoRoll } from "./components/PianoRoll.js";
 import { Icon } from "./components/Icon.js";
+import { AnalysisPanel } from "./components/AnalysisPanel.js";
+import { MetricsPanel } from "./components/MetricsPanel.js";
+import { ProjectPanel } from "./components/ProjectPanel.js";
 import { useSearch } from "./hooks/useSearch.js";
 import { useAudio } from "./hooks/useAudio.js";
 import { DEFAULT_SEARCH_LIMITS, validateRequest } from "./core/search/validation.js";
+import { analyzeMelodyNotes } from "./core/analysis/analysis.js";
+import { analyzeMelody } from "./core/analysis/metrics.js";
+import { applyEdit } from "./core/project/editing.js";
+import { certifyProject, createProject, parseProject, projectStatus, recomputeCost, restoreOriginal, serializeProject, withMelody } from "./core/project/project.js";
+import type { MelodyProject } from "./core/project/project.js";
+import type { EditOperation, EditResult } from "./core/project/editing.js";
 import { CHORD_NAMES, NOTE_NAMES, chord, chordQuality, defaultConfig, noteName } from "./ui/music.js";
 import type { Quality } from "./ui/music.js";
 import type { SearchAlgorithm, SearchConfig, SearchLimits, SearchStatus } from "./types/search.js";
@@ -32,29 +41,102 @@ export default function App() {
   const [loop, setLoop] = useState(false);
   const [tempoDraft, setTempoDraft] = useState("120");
   const [mixer, setMixer] = useState<MixerSettings>({ master: 0.7, melody: 0.85, harmony: 0.4, muteMelody: false, muteHarmony: false });
+  const [project, setProject] = useState<MelodyProject | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [verifyNote, setVerifyNote] = useState<string | null>(null);
+  const verifyPending = useRef(false);
+  const projectRef = useRef<MelodyProject | null>(null);
+  projectRef.current = project;
   const job = useSearch();
   const audio = useAudio();
   const errors = useMemo(() => validateRequest({ config, algorithm, limits }), [config, algorithm, limits]);
   const result = job.result;
   const melody = result?.melody ?? null;
+  const displayMelody = project?.melody ?? melody;
   const stats = job.busy ? job.progress : result?.statistics;
-  const selectedEvent = selected === null ? null : melody?.[selected];
-  const breakdown = selected === null ? null : result?.costBreakdown?.[selected];
+  const selectedEvent = selected === null ? null : displayMelody?.[selected];
+  const breakdown = selected === null ? null : project ? recomputeCost(project.melody, project.config)?.breakdown[selected] ?? null : result?.costBreakdown?.[selected];
+  const status = useMemo(() => project ? projectStatus(project) : null, [project]);
+  const noteAnalyses = useMemo(() => displayMelody ? analyzeMelodyNotes(displayMelody, { tonic: config.tonic, scale: config.scale, progression: config.progression, bars: config.bars, ticksPerQuarter: ticksPerQuarter(config), ticksPerBar: ticksPerBar(config) }) : null, [displayMelody, config]);
+  const selectedAnalysis = selected === null ? null : noteAnalyses?.[selected] ?? null;
+  const melodyMetrics = useMemo(() => displayMelody ? analyzeMelody(displayMelody, { progression: config.progression, bars: config.bars, ticksPerQuarter: ticksPerQuarter(config), ticksPerBar: ticksPerBar(config) }) : null, [displayMelody, config]);
 
   useEffect(() => {
-    if (result?.status === "SOLVED" && result.melody) {
+    if (!result) return;
+    if (verifyPending.current) {
+      verifyPending.current = false;
+      const current = projectRef.current;
+      if (!current) { setVerifyNote("No hay proyecto abierto para verificar."); return; }
+      const recomputed = recomputeCost(current.melody, current.config);
+      if (result.status === "SOLVED" && result.melody && JSON.stringify(result.melody) === JSON.stringify(current.melody) && result.totalCost !== null && recomputed !== null && Math.abs(result.totalCost - recomputed.total) < 1e-9) {
+        setProject(certifyProject(current, result));
+        setVerifyNote("Optimalidad verificada: la melodía coincide con la solución óptima recién calculada.");
+      } else if (result.status === "SOLVED") {
+        setVerifyNote("La melodía actual no coincide con la solución óptima recién calculada: sigue sin certificación.");
+      } else {
+        setVerifyNote("No se pudo verificar la optimalidad en esta ejecución.");
+      }
+      return;
+    }
+    if (result.status === "SOLVED" && result.melody) {
       audio.setSequence(result.melody, config.progression, config.bars * ticksPerBar(config), ticksPerQuarter(config));
       setSelected(0);
+      setProject(createProject({ config, algorithm, limits }, result));
     }
     // Result belongs to the settings captured by the worker; musical edits clear it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);
 
-  function invalidate() { audio.stop(); audio.setSequence([], [], config.bars * ticksPerBar(config), ticksPerQuarter(config)); job.clear(); setSelected(null); }
+  function invalidate() { audio.stop(); audio.setSequence([], [], config.bars * ticksPerBar(config), ticksPerQuarter(config)); job.clear(); setSelected(null); setProject(null); setLoadError(null); setVerifyNote(null); }
   function changeConfig(next: SearchConfig) { invalidate(); setConfig(next); }
-  function generate() { audio.stop(); setSelected(null); job.run({ config, algorithm, limits }); }
+  function generate() { audio.stop(); setSelected(null); setProject(null); setLoadError(null); job.run({ config, algorithm, limits }); }
   function tempo(bpm: number) { if (bpm >= 40 && bpm <= 240) { setConfig(c => ({ ...c, bpm })); audio.setBpm(bpm); } }
   function changeMixer(patch: Partial<MixerSettings>) { const next = { ...mixer, ...patch }; setMixer(next); audio.setMixer(next); }
+
+  function handleEdit(op: EditOperation): EditResult {
+    if (!project) return { ok: false, error: "No hay proyecto abierto." };
+    const edited = applyEdit(project.melody, op, project.config);
+    if (edited.ok) {
+      const next = withMelody(project, edited.melody);
+      setProject(next);
+      audio.setSequence(next.melody, config.progression, config.bars * ticksPerBar(config), ticksPerQuarter(config));
+    }
+    return edited;
+  }
+  function handleSave() {
+    if (!project) return;
+    const blob = new Blob([serializeProject(project)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `${project.name.replace(/\s+/g, "-")}.melodypath.json`; a.click();
+    URL.revokeObjectURL(url);
+  }
+  async function handleLoadFile(file: File) {
+    try {
+      const parsed = parseProject(JSON.parse(await file.text()));
+      if ("errors" in parsed) { setLoadError(parsed.errors.join(" ")); return; }
+      setLoadError(null); setVerifyNote(null);
+      audio.stop(); job.clear(); setSelected(null);
+      setProject(parsed.project);
+      setConfig(parsed.project.config);
+      setAlgorithm(parsed.project.algorithm);
+      audio.setSequence(parsed.project.melody, parsed.project.config.progression, parsed.project.config.bars * ticksPerBar(parsed.project.config), ticksPerQuarter(parsed.project.config));
+      setSelected(0);
+    } catch { setLoadError("El archivo no es un JSON válido."); }
+  }
+  function handleVerify() {
+    if (!project) return;
+    setVerifyNote(null);
+    verifyPending.current = true;
+    job.run({ config: project.config, algorithm: project.algorithm, limits: project.limits ? { ...DEFAULT_SEARCH_LIMITS, ...project.limits } : limits });
+  }
+  function handleRestore() {
+    if (!project) return;
+    const next = restoreOriginal(project);
+    setProject(next);
+    audio.setSequence(next.melody, config.progression, config.bars * ticksPerBar(config), ticksPerQuarter(config));
+  }
+
   const currentBar = Math.min(config.bars, Math.floor(audio.tick / ticksPerBar(config)) + 1);
   const currentBeat = Math.min(4, Math.floor((audio.tick % ticksPerBar(config)) / ticksPerQuarter(config)) + 1);
 
@@ -73,8 +155,8 @@ export default function App() {
             <div className="sequencer-title"><div className="panel-title"><Icon name="music"/><h2>Tu composición</h2></div><span className="pill">{config.bars} {config.bars === 1 ? 'compás' : 'compases'} · {config.bars * ticksPerBar(config)} ticks</span></div>
             <div className="transport">
               <div className="transport-buttons">
-                <button className="play-button" aria-label={audio.status === "playing" ? "Pausar" : "Reproducir"} disabled={!melody || audio.status === "loading"} onClick={() => audio.status === "playing" ? audio.pause() : void audio.play()}><Icon name={audio.status === "playing" ? "pause" : "play"} size={22}/></button>
-                <button className="icon-button" aria-label="Detener" disabled={!melody} onClick={audio.stop}><Icon name="stop"/></button>
+                <button className="play-button" aria-label={audio.status === "playing" ? "Pausar" : "Reproducir"} disabled={!displayMelody || audio.status === "loading"} onClick={() => audio.status === "playing" ? audio.pause() : void audio.play()}><Icon name={audio.status === "playing" ? "pause" : "play"} size={22}/></button>
+                <button className="icon-button" aria-label="Detener" disabled={!displayMelody} onClick={audio.stop}><Icon name="stop"/></button>
                 <button className={`icon-button ${loop ? 'enabled' : ''}`} aria-label="Repetir en bucle" aria-pressed={loop} onClick={() => { setLoop(!loop); audio.setLoop(!loop); }}><Icon name="loop"/></button>
               </div>
               <div className="position" aria-label="Posición musical" data-testid="position">{String(currentBar).padStart(2,'0')}<span>:</span>{String(currentBeat).padStart(2,'0')}<small>COMPÁS · TIEMPO</small></div>
@@ -83,15 +165,15 @@ export default function App() {
             </div>
             <div className="progression-header"><span className="section-label">PROGRESIÓN ARMÓNICA</span><span className="muted">Un acorde por compás</span></div>
             <div className="chord-strip">{config.progression.map((c,i) => <div key={i} className="chord-card"><span className="chord-index">{String(i+1).padStart(2,'0')}</span><strong>{c.name}</strong><div className="chord-controls"><select aria-label={`Raíz del acorde ${i+1}`} disabled={job.busy} value={c.root} onChange={e => changeConfig({ ...config, progression: config.progression.map((item,j) => j === i ? chord(+e.target.value, chordQuality(c), i) : item) })}>{CHORD_NAMES.map((name,pc) => <option key={pc} value={pc}>{name}</option>)}</select><select aria-label={`Tipo del acorde ${i+1}`} disabled={job.busy} value={chordQuality(c)} onChange={e => changeConfig({ ...config, progression: config.progression.map((item,j) => j === i ? chord(c.root, e.target.value as Quality, i) : item) })}><option value="major">Mayor</option><option value="minor">Menor</option><option value="diminished">Disminuido</option></select></div></div>)}</div>
-            <div className="roll-toolbar"><span><i className="track-dot"/>MELODÍA<span className="muted">Solo lectura</span></span><label>Zoom<select aria-label="Zoom del piano roll" value={zoom} onChange={e => setZoom(+e.target.value)}><option value={1}>100%</option><option value={1.5}>150%</option><option value={2}>200%</option></select></label></div>
-            <PianoRoll config={config} melody={melody} tick={audio.tick} selected={selected} select={setSelected} zoom={zoom} busy={job.busy}/>
-            <div className="roll-footer"><span><Icon name="info" size={15}/>{melody ? "Selecciona una nota para consultar su costo." : "Las notas aparecerán cuando generes una melodía."}</span><span>{NOTE_NAMES[config.tonic]} {config.scale === 'major' ? 'mayor' : 'menor'} · {noteName(config.minPitch)}–{noteName(config.maxPitch)}</span></div>
+            <div className="roll-toolbar"><span><i className="track-dot"/>MELODÍA<span className="muted">Edición en el panel Proyecto</span></span><label>Zoom<select aria-label="Zoom del piano roll" value={zoom} onChange={e => setZoom(+e.target.value)}><option value={1}>100%</option><option value={1.5}>150%</option><option value={2}>200%</option></select></label></div>
+            <PianoRoll config={config} melody={displayMelody} tick={audio.tick} selected={selected} select={setSelected} zoom={zoom} busy={job.busy}/>
+            <div className="roll-footer"><span><Icon name="info" size={15}/>{displayMelody ? "Selecciona una nota o un silencio para consultar su costo." : "Las notas aparecerán cuando generes una melodía."}</span><span>{NOTE_NAMES[config.tonic]} {config.scale === 'major' ? 'mayor' : 'menor'} · {noteName(config.minPitch)}–{noteName(config.maxPitch)}</span></div>
           </section>
 
           <div className={`search-status ${job.busy ? 'working' : result?.status === 'SOLVED' ? 'success' : result ? 'notice' : ''}`} role="status" aria-live="polite" data-testid="search-status">
             <div className={job.busy ? 'spinner' : 'status-icon'}>{!job.busy && <Icon name={result?.status === 'SOLVED' ? 'check' : 'info'} size={19}/>}</div>
             <div><strong>{job.busy ? 'Explorando posibilidades…' : result ? messages[result.status].title : 'Listo para explorar'}</strong><p>{job.busy ? `${format(stats?.expandedStates)} estados expandidos. La interfaz sigue disponible.` : result ? messages[result.status].detail : 'Empieza con un compás y descubre cómo cambia la melodía al ajustar las reglas.'}</p>{result?.errors?.map(e => <p key={e}>{e}</p>)}{result?.limitReason && <small>Presupuesto alcanzado: {({ time: 'tiempo', expanded: 'expansiones', generated: 'sucesores', registered: 'estados registrados', frontier: 'frontera' })[result.limitReason]}</small>}</div>
-            {result?.optimal && <span className="optimal-badge">ÓPTIMO</span>}
+            {(project ? status?.certifiedOptimal : result?.optimal) && <span className="optimal-badge">ÓPTIMO</span>}
           </div>
 
           <div className="details-grid">
@@ -101,8 +183,15 @@ export default function App() {
               <div><span>Estados expandidos</span><strong>{format(stats?.expandedStates)}</strong><small>{format(stats?.generatedStates)} sucesores generados</small></div>
               <div><span>Frontera máxima</span><strong>{format(stats?.maxFrontierSize)}</strong><small>{format(stats?.registeredStates)} estados registrados</small></div>
             </div><details className="metrics-details"><summary>Ver todos los contadores</summary><p>Dominados: {format(stats?.discardedDominated)} · Acciones inválidas: {format(stats?.discardedInvalid)} · Extracciones obsoletas: {format(stats?.stalePops)}</p></details></section>
-            <section className="panel note-panel"><div className="panel-title"><Icon name="piano"/><h2>Nota seleccionada</h2></div>{selectedEvent && selectedEvent.pitch !== null && breakdown ? <><div className="selected-note"><strong>{noteName(selectedEvent.pitch)}</strong><span>MIDI {selectedEvent.pitch}<br/>{durationName(selectedEvent.duration)} · {selectedEvent.duration / ticksPerQuarter(config)} tiempos</span><span className="note-cost">{breakdown.total}<small>costo</small></span></div><div className="cost-row"><span>Base <b>{breakdown.base}</b></span><span>Intervalo <b>{breakdown.interval}</b></span><span>Armonía <b>{breakdown.harmony}</b></span><span>Repetición <b>{breakdown.repetition}</b></span></div></> : <div className="note-placeholder"><Icon name="music" size={32}/><p>Una nota, parte de una historia.<br/><span>Selecciona una nota en el piano roll.</span></p></div>}</section>
+            <section className="panel note-panel"><div className="panel-title"><Icon name="piano"/><h2>Nota seleccionada</h2></div>{selectedEvent && breakdown ? <><div className="selected-note"><strong>{selectedEvent.pitch === null ? "Silencio" : noteName(selectedEvent.pitch)}</strong><span>{selectedEvent.pitch === null ? "—" : `MIDI ${selectedEvent.pitch}`}<br/>{durationName(selectedEvent.duration)} · {selectedEvent.duration / ticksPerQuarter(config)} tiempos</span><span className="note-cost">{breakdown.total}<small>costo</small></span></div><div className="cost-row"><span>Base <b>{breakdown.base}</b></span><span>Intervalo <b>{breakdown.interval}</b></span><span>Armonía <b>{breakdown.harmony}</b></span><span>Repetición <b>{breakdown.repetition}</b></span><span>Silencio <b>{breakdown.rest}</b></span></div></> : <div className="note-placeholder"><Icon name="music" size={32}/><p>Una nota, parte de una historia.<br/><span>Selecciona una nota en el piano roll.</span></p></div>}</section>
           </div>
+
+          <div className="details-grid">
+            <AnalysisPanel analysis={selectedAnalysis} weightedCost={breakdown} />
+            <MetricsPanel metrics={melodyMetrics} />
+          </div>
+
+          {project && status && <><ProjectPanel projectName={project.name} origin={project.origin} certifiedOptimal={status.certifiedOptimal} hasOriginal={project.original !== null} melody={project.melody} config={project.config} warnings={status.warnings} validation={status.validation} selectedIndex={selected} loadError={loadError} canSave={project.melody.length > 0} onSave={handleSave} onLoadFile={(f) => void handleLoadFile(f)} onEdit={handleEdit} onRestoreOriginal={handleRestore} onVerifyOptimality={handleVerify} />{verifyNote && <p className="muted" role="status">{verifyNote}</p>}</>}
 
           <section className="panel mixer-panel"><div className="panel-title"><Icon name="volume"/><h2>Mezcla</h2></div><div className="mixer-tracks">{(['melody','harmony'] as const).map(track => {
             const muteKey = track === 'melody' ? 'muteMelody' : 'muteHarmony';

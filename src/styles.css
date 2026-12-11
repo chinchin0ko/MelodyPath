@@ -13,3 +13,26 @@
 .search-status p,.roll-footer,.audio-state,.empty-roll p{font-size:.8125rem}
 
 .rhythm-options{grid-template-columns:repeat(2,minmax(0,1fr))}.rhythm small{font-size:.75rem;color:#a8b8a0}.rhythm .music-symbol{font-family:"Noto Music","Segoe UI Symbol",serif}
+
+/* Paneles E3 (auditoria H-01/H-04/H-05): analisis, metricas y proyecto. */
+.analysis-panel,.metrics-panel,.project-panel{padding:20px}
+.analysis-list{margin:18px 0 0;display:grid;gap:10px}
+.analysis-list>div{display:flex;justify-content:space-between;gap:14px;font-size:.8rem;border-top:1px solid var(--border);padding-top:10px}
+.analysis-list dt{color:#a5b1c2}
+.analysis-list dd{margin:0;text-align:right;color:#dbe5f1}
+.analysis-explanation{margin-top:16px;font-size:.85rem;line-height:1.6;color:#c3cede}
+.project-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.project-actions button{border:1px solid #445063;border-radius:7px;background:#222731;color:#dbe5f1;padding:9px 12px;font-size:.82rem}
+.project-actions button:hover:not(:disabled){border-color:#66714f}
+.project-error{color:#ffc1ae;font-size:.82rem;line-height:1.5;margin:10px 0}
+.project-warnings{margin-top:14px}
+.project-warnings ul{margin:10px 0 0;padding-left:18px;font-size:.82rem;line-height:1.7;color:#c3cede}
+.project-editor{margin-top:16px;border-top:1px solid var(--border);padding-top:14px;display:grid;gap:10px}
+.project-editor label{display:flex;flex-direction:column;gap:6px;font-size:.8rem;color:#bbc4d2}
+.project-editor button{justify-self:start;border:1px solid #445063;border-radius:7px;background:#222731;color:#dbe5f1;padding:9px 12px;font-size:.82rem}
+.harmony-lane{display:flex;min-height:30px;background:#171c25;border-top:1px solid #38414e}
+.harmony-lane>span{width:64px;flex-shrink:0;color:#8a98ad;font-size:.6rem;display:grid;place-items:center}
+.harmony-lane>div{flex:1;position:relative}
+.harmony-block{position:absolute;top:4px;height:20px;background:#2c3a5e;color:#cdd8f2;text-align:center;border:1px solid #5b6f9e;border-radius:4px;font-size:.62rem;overflow:hidden}
+.rest-block.active{background:#d0f5ab;border-color:#eeffdb;color:#1d3510}
+.analysis-note{display:flex;align-items:center;gap:12px;margin:26px 0 21px}.analysis-note>strong{font-size:2.2rem;font-weight:400;color:#d4efb8;letter-spacing:-.04em}.analysis-note>span{font-size:.75rem;color:#9daabd;line-height:1.7}
