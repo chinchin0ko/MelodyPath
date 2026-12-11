@@ -5,11 +5,24 @@ import { PriorityQueue } from "./priorityQueue.js";
 import { normalizeRequest, validateRequest } from "./validation.js";
 import { validateSolution } from "./solution.js";
 
-interface Node { state: SearchState; g: number; f: number; order: number; parent: Node | null; action: SearchAction | null }
+interface Node { state: SearchState; g: number; f: number; order: number; parent: Node | null; action: SearchAction | null;
+  /** Por cada melodía excluida, cuántos eventos iniciales del camino coinciden con ella. */
+  banned: number[] }
 export interface SearchOptions {
   now?: () => number;
   isCancelled?: () => boolean;
   onProgress?: (statistics: SearchStatistics) => void;
+  /**
+   * Melodías que la búsqueda debe evitar (RF-18, P3-01). Cada una se excluye
+   * exactamente: el camino que la reproduce completa no se devuelve. La
+   * exclusión vive en la identidad del estado (clave = estado + prefijos
+   * coincidentes), así que dos caminos que llegan al mismo estado con el
+   * mismo prefijo se fusionan igual que antes y la optimalidad del problema
+   * restringido se conserva: un camino que diverge de la melodía prohibida
+   * nunca vuelve a coincidir con su inicio, y uno que la sigue tiene el
+   * mismo futuro prohibido que cualquier otro con igual prefijo.
+   */
+  excludedMelodies?: MusicalEvent[][];
 }
 
 export function search(input: unknown, options: SearchOptions = {}): SearchResult {
@@ -20,6 +33,9 @@ export function search(input: unknown, options: SearchOptions = {}): SearchResul
   const errors = validateRequest(input);
   if (errors.length) return { ...empty("INVALID_CONFIG"), errors };
   const { config, limits } = normalizeRequest(input as SearchRequest);
+  const excluded = (options.excludedMelodies ?? []).filter(m => m.length > 0);
+  const nodeKey = (state: SearchState, banned: number[]): string =>
+    excluded.length ? `${stateKey(state)}|${banned.join(",")}` : stateKey(state);
   const now = options.now ?? (() => performance.now());
   const started = now();
   let lastProgress = started;
@@ -40,14 +56,18 @@ export function search(input: unknown, options: SearchOptions = {}): SearchResul
     let order = 0;
     const state = initialState();
     const open = new PriorityQueue<Node>((a, b) => a.f - b.f || a.order - b.order);
-    open.push({ state, g: 0, f: h(state), order: order++, parent: null, action: null });
-    const bestG = new Map([[stateKey(state), 0]]);
+    const initialBanned = excluded.map(() => 0);
+    open.push({ state, g: 0, f: h(state), order: order++, parent: null, action: null, banned: initialBanned });
+    const bestG = new Map([[nodeKey(state, initialBanned), 0]]);
     while (open.size) {
       const interrupted = interruption();
       if (interrupted) return interrupted;
       const node = open.pop()!;
-      if (node.g > bestG.get(stateKey(node.state))!) { statistics.stalePops++; continue; }
+      if (node.g > bestG.get(nodeKey(node.state, node.banned))!) { statistics.stalePops++; continue; }
       if (model.goal(node.state)) {
+        // Camino prohibido completo: no se devuelve; la búsqueda continúa
+        // con el resto de la frontera (RF-18).
+        if (excluded.some((m, i) => node.banned[i] === m.length)) continue;
         const chain: Node[] = [];
         for (let cursor = node; cursor.parent !== null; cursor = cursor.parent) chain.push(cursor);
         chain.reverse();
@@ -73,12 +93,17 @@ export function search(input: unknown, options: SearchOptions = {}): SearchResul
         const next = model.transition(node.state, action);
         statistics.generatedStates++;
         const g = node.g + model.costScaled(node.state, action).total;
-        const key = stateKey(next);
+        const childBanned = node.banned.map((b, i) => {
+          const bannedMelody = excluded[i]!;
+          return b < bannedMelody.length && action.pitch === bannedMelody[b]!.pitch &&
+            action.duration === bannedMelody[b]!.duration ? b + 1 : 0;
+        });
+        const key = nodeKey(next, childBanned);
         if (g >= (bestG.get(key) ?? Infinity)) { statistics.discardedDominated++; continue; }
         if (!bestG.has(key) && bestG.size >= limits.maxRegisteredStates) return finish("STATE_LIMIT", "registered");
         if (open.size >= limits.maxFrontierSize) return finish("FRONTIER_LIMIT", "frontier");
         bestG.set(key, g);
-        open.push({ state: next, g, f: g + h(next), order: order++, parent: node, action });
+        open.push({ state: next, g, f: g + h(next), order: order++, parent: node, action, banned: childBanned });
         statistics.registeredStates = bestG.size;
         statistics.maxFrontierSize = Math.max(statistics.maxFrontierSize, open.size);
       }

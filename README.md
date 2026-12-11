@@ -55,6 +55,8 @@ El comando produce `SearchResult` en JSON. `--silent` evita el encabezado de npm
 - Progreso, cancelación mediante terminación del Worker e identificación de solicitudes para ignorar respuestas obsoletas.
 - Piano roll con selección, zoom y posición sincronizada con el reloj de audio.
 - Piano acústico local, acompañamiento, pausa/reanudación, tempo, bucle y mezcla.
+- Propuestas alternativas (RF-18): hasta 3 melodías válidas por configuración, ordenadas por costo; solo la primera es la óptima.
+- Exportación MIDI (RF-20): la melodía actual con su acompañamiento como archivo `.mid` estándar (formato 1, 480 ticks por negra, tempo de la configuración).
 
 Las pruebas cubren el ejemplo de costo 10, la heurística frente a costos exactos en escenarios pequeños, validación, límites, reconstrucción y comparación de ambos algoritmos en dos y cuatro compases. La prueba de navegador mide una señal de audio no nula, verifica transporte y errores de muestras, y comprueba la vista móvil. Estas comprobaciones no sustituyen una evaluación auditiva de calidad musical.
 

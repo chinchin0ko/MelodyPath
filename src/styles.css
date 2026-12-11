@@ -15,7 +15,7 @@
 .rhythm-options{grid-template-columns:repeat(2,minmax(0,1fr))}.rhythm small{font-size:.75rem;color:#a8b8a0}.rhythm .music-symbol{font-family:"Noto Music","Segoe UI Symbol",serif}
 
 /* Paneles E3 (auditoria H-01/H-04/H-05): analisis, metricas y proyecto. */
-.analysis-panel,.metrics-panel,.project-panel{padding:20px}
+.analysis-panel,.metrics-panel,.project-panel,.alternatives-panel{padding:20px}
 .analysis-list{margin:18px 0 0;display:grid;gap:10px}
 .analysis-list>div{display:flex;justify-content:space-between;gap:14px;font-size:.8rem;border-top:1px solid var(--border);padding-top:10px}
 .analysis-list dt{color:#a5b1c2}

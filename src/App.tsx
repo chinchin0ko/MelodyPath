@@ -6,6 +6,8 @@ import { Icon } from "./components/Icon.js";
 import { AnalysisPanel } from "./components/AnalysisPanel.js";
 import { MetricsPanel } from "./components/MetricsPanel.js";
 import { ProjectPanel } from "./components/ProjectPanel.js";
+import { AlternativesPanel } from "./components/AlternativesPanel.js";
+import { melodyToMidi } from "./core/midi/midi.js";
 import { useSearch } from "./hooks/useSearch.js";
 import { useAudio } from "./hooks/useAudio.js";
 import { DEFAULT_SEARCH_LIMITS, validateRequest } from "./core/search/validation.js";
@@ -42,6 +44,7 @@ export default function App() {
   const [tempoDraft, setTempoDraft] = useState("120");
   const [mixer, setMixer] = useState<MixerSettings>({ master: 0.7, melody: 0.85, harmony: 0.4, muteMelody: false, muteHarmony: false });
   const [project, setProject] = useState<MelodyProject | null>(null);
+  const [selectedAlternative, setSelectedAlternative] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [verifyNote, setVerifyNote] = useState<string | null>(null);
   const verifyPending = useRef(false);
@@ -52,6 +55,7 @@ export default function App() {
   const errors = useMemo(() => validateRequest({ config, algorithm, limits }), [config, algorithm, limits]);
   const result = job.result;
   const melody = result?.melody ?? null;
+  const displayResult = job.alternatives?.[selectedAlternative] ?? result;
   const displayMelody = project?.melody ?? melody;
   const stats = job.busy ? job.progress : result?.statistics;
   const selectedEvent = selected === null ? null : displayMelody?.[selected];
@@ -81,15 +85,16 @@ export default function App() {
     if (result.status === "SOLVED" && result.melody) {
       audio.setSequence(result.melody, config.progression, config.bars * ticksPerBar(config), ticksPerQuarter(config));
       setSelected(0);
+      setSelectedAlternative(0);
       setProject(createProject({ config, algorithm, limits }, result));
     }
     // Result belongs to the settings captured by the worker; musical edits clear it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);
 
-  function invalidate() { audio.stop(); audio.setSequence([], [], config.bars * ticksPerBar(config), ticksPerQuarter(config)); job.clear(); setSelected(null); setProject(null); setLoadError(null); setVerifyNote(null); }
+  function invalidate() { audio.stop(); audio.setSequence([], [], config.bars * ticksPerBar(config), ticksPerQuarter(config)); job.clear(); setSelected(null); setSelectedAlternative(0); setProject(null); setLoadError(null); setVerifyNote(null); }
   function changeConfig(next: SearchConfig) { invalidate(); setConfig(next); }
-  function generate() { audio.stop(); setSelected(null); setProject(null); setLoadError(null); job.run({ config, algorithm, limits }); }
+  function generate() { audio.stop(); setSelected(null); setSelectedAlternative(0); setProject(null); setLoadError(null); job.run({ config, algorithm, limits }); }
   function tempo(bpm: number) { if (bpm >= 40 && bpm <= 240) { setConfig(c => ({ ...c, bpm })); audio.setBpm(bpm); } }
   function changeMixer(patch: Partial<MixerSettings>) { const next = { ...mixer, ...patch }; setMixer(next); audio.setMixer(next); }
 
@@ -136,6 +141,32 @@ export default function App() {
     setProject(next);
     audio.setSequence(next.melody, config.progression, config.bars * ticksPerBar(config), ticksPerQuarter(config));
   }
+  /** RF-18: elegir una alternativa la convierte en la melodía mostrada y reproducida. */
+  function handleSelectAlternative(index: number) {
+    const alt = job.alternatives?.[index];
+    if (!alt?.melody) return;
+    setSelectedAlternative(index);
+    setSelected(0);
+    setVerifyNote(null);
+    audio.stop();
+    audio.setSequence(alt.melody, config.progression, config.bars * ticksPerBar(config), ticksPerQuarter(config));
+    // Las alternativas 2 y 3 son óptimas de su problema restringido, no de la
+    // configuración original: se guardan sin certificación para no
+    // presentarlas como óptimas (la 1 sí conserva la certificación).
+    const stored = index === 0 ? alt : { ...alt, optimal: false };
+    setProject(createProject({ config, algorithm, limits }, stored));
+  }
+  /** RF-20: descarga la melodía actual con su acompañamiento como .mid. */
+  function handleExportMidi() {
+    if (!displayMelody) return;
+    const bytes = melodyToMidi(displayMelody, config);
+    const blob = new Blob([bytes], { type: "audio/midi" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `melodypath-${(project?.name ?? "melodia").replace(/\s+/g, "-")}.mid`;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  }
 
   const currentBar = Math.min(config.bars, Math.floor(audio.tick / ticksPerBar(config)) + 1);
   const currentBeat = Math.min(4, Math.floor((audio.tick % ticksPerBar(config)) / ticksPerQuarter(config)) + 1);
@@ -178,7 +209,7 @@ export default function App() {
 
           <div className="details-grid">
             <section className="panel stats-panel"><div className="panel-title"><Icon name="chart"/><h2>Detrás de la melodía</h2><span className="small-pill">{algorithm === 'astar' ? 'A*' : 'Costo uniforme'}</span></div><div className="stat-grid">
-              <div><span>Costo total</span><strong data-testid="total-cost">{format(result?.totalCost ?? undefined, 2)}</strong><small>función musical</small></div>
+              <div><span>Costo total</span><strong data-testid="total-cost">{format(displayResult?.totalCost ?? undefined, 2)}</strong><small>función musical</small></div>
               <div><span>Tiempo de búsqueda</span><strong>{format(stats?.executionTimeMs, 1)}<em>ms</em></strong><small>sin audio ni renderizado</small></div>
               <div><span>Estados expandidos</span><strong>{format(stats?.expandedStates)}</strong><small>{format(stats?.generatedStates)} sucesores generados</small></div>
               <div><span>Frontera máxima</span><strong>{format(stats?.maxFrontierSize)}</strong><small>{format(stats?.registeredStates)} estados registrados</small></div>
@@ -190,6 +221,20 @@ export default function App() {
             <AnalysisPanel analysis={selectedAnalysis} weightedCost={breakdown} />
             <MetricsPanel metrics={melodyMetrics} />
           </div>
+
+          {result?.status === "SOLVED" && (
+            <AlternativesPanel alternatives={job.alternatives} selectedIndex={selectedAlternative} busy={job.alternativesBusy} canRequest={!job.busy} onRequest={() => job.runAlternatives({ config, algorithm, limits })} onSelect={handleSelectAlternative} />
+          )}
+
+          {displayMelody && (
+            <section className="panel alternatives-panel" data-testid="midi-export-panel">
+              <div className="panel-title"><Icon name="music"/><h2>Exportar</h2><span className="small-pill">RF-20</span></div>
+              <p className="muted">Descarga la melodía actual con su acompañamiento como archivo MIDI (.mid), con el tempo de la configuración.</p>
+              <div className="project-actions">
+                <button type="button" onClick={handleExportMidi}>Exportar MIDI (.mid)</button>
+              </div>
+            </section>
+          )}
 
           {project && status && <><ProjectPanel projectName={project.name} origin={project.origin} certifiedOptimal={status.certifiedOptimal} hasOriginal={project.original !== null} melody={project.melody} config={project.config} warnings={status.warnings} validation={status.validation} selectedIndex={selected} loadError={loadError} canSave={project.melody.length > 0} onSave={handleSave} onLoadFile={(f) => void handleLoadFile(f)} onEdit={handleEdit} onRestoreOriginal={handleRestore} onVerifyOptimality={handleVerify} />{verifyNote && <p className="muted" role="status">{verifyNote}</p>}</>}
 
