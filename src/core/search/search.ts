@@ -6,7 +6,13 @@ import { normalizeRequest, validateRequest } from "./validation.js";
 import { validateSolution } from "./solution.js";
 
 interface Node { state: SearchState; g: number; f: number; order: number; parent: Node | null; action: SearchAction | null;
-  /** Por cada melodía excluida, cuántos eventos iniciales del camino coinciden con ella. */
+  /**
+   * Por cada melodía excluida, cuántos eventos iniciales del camino coinciden
+   * con ella; -1 = el camino ya divergió definitivamente de esa melodía
+   * (estado absorbente, H-25). El 0 solo significa «aún no se consume
+   * ningún evento»: sin el -1, un camino divergido se confundía con uno que
+   * todavía puede coincidir con el prefijo excluido.
+   */
   banned: number[] }
 export interface SearchOptions {
   now?: () => number;
@@ -94,9 +100,16 @@ export function search(input: unknown, options: SearchOptions = {}): SearchResul
         statistics.generatedStates++;
         const g = node.g + model.costScaled(node.state, action).total;
         const childBanned = node.banned.map((b, i) => {
+          // H-25: -1 es absorbente. Una vez que el camino diverge de la
+          // melodía excluida ya no puede reproducirla completa, aunque un
+          // sufijo posterior coincida con su inicio; volver a 0 permitiría
+          // excluir por error un camino distinto del prohibido. También
+          // diverge si el camino continúa tras agotar la melodía excluida
+          // (b === longitud): ya no es esa melodía exacta.
+          if (b < 0) return -1;
           const bannedMelody = excluded[i]!;
           return b < bannedMelody.length && action.pitch === bannedMelody[b]!.pitch &&
-            action.duration === bannedMelody[b]!.duration ? b + 1 : 0;
+            action.duration === bannedMelody[b]!.duration ? b + 1 : -1;
         });
         const key = nodeKey(next, childBanned);
         if (g >= (bestG.get(key) ?? Infinity)) { statistics.discardedDominated++; continue; }

@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { SearchRequest } from "../src/types/search.js";
+import type { MusicalEvent, SearchRequest, SearchState } from "../src/types/search.js";
 import { search } from "../src/core/search/search.js";
+import { COST_SCALE, createModel, initialState } from "../src/core/search/model.js";
 import { searchAlternatives, MAX_ALTERNATIVES } from "../src/core/search/alternatives.js";
 
 const fine = (): SearchRequest =>
@@ -68,5 +69,80 @@ describe("propuestas alternativas (RF-18, P3-01)", () => {
     const costs = alternatives.map(a => a.totalCost!);
     for (let i = 1; i < costs.length; i++) expect(costs[i]).toBeGreaterThanOrEqual(costs[i - 1]!);
     for (const alt of alternatives) expect(alt.validation?.allConstraintsSatisfied).toBe(true);
+  });
+
+  // H-25: divergencia absorbente (-1). Si el contador volviera a 0 al
+  // divergir, el camino óptimo M se excluiría por error al prohibir su
+  // sufijo M[1:]: el primer evento diverge de M[1], el contador se
+  // reiniciaría y el resto del camino coincidiría con todo el sufijo,
+  // alcanzando su longitud en la meta aunque M ≠ M[1:].
+  it("H-25: un camino que diverge no se excluye aunque su sufijo coincida con lo prohibido", () => {
+    const request = fine();
+    const first = search(request);
+    const melody = first.melody!;
+    expect(melody.length).toBeGreaterThan(1);
+    // Precondición del caso: el primer evento difiere del segundo.
+    expect(melody[0]!.pitch !== melody[1]!.pitch || melody[0]!.duration !== melody[1]!.duration).toBe(true);
+    const suffix = melody.slice(1);
+    const result = search(request, { excludedMelodies: [suffix] });
+    expect(result.status).toBe("SOLVED");
+    expect(JSON.stringify(result.melody)).toBe(JSON.stringify(melody));
+    expect(result.totalCost).toBe(first.totalCost);
+  });
+
+  // H-25, oráculo independiente: enumeración exhaustiva (DFS sobre las
+  // acciones válidas del modelo, sin usar search() ni su exclusión) de una
+  // instancia pequeña. Las primeras alternativas deben tener exactamente
+  // los costos más bajos del oráculo, ser melodías del oráculo con ese
+  // costo, no repetirse y salir en orden no decreciente.
+  it("H-25: las primeras alternativas coinciden con la enumeración exhaustiva", () => {
+    const request = fine();
+    request.config.maxPitch = 67;
+    request.config.allowedDurations = [8, 16];
+    request.config.minDistinctPitches = 2;
+    request.config.minDistinctDurations = 1;
+    const model = createModel(request.config);
+    const oracle: { melody: MusicalEvent[]; cost: number }[] = [];
+    const walk = (state: SearchState, events: MusicalEvent[], scaled: number): void => {
+      if (events.length > 0 && model.goal(state)) {
+        oracle.push({ melody: events, cost: scaled / COST_SCALE });
+        return;
+      }
+      for (const action of model.actions) {
+        if (!model.valid(state, action)) continue;
+        walk(model.transition(state, action),
+          [...events, { pitch: action.pitch, duration: action.duration, start: state.time, velocity: 90 }],
+          scaled + model.costScaled(state, action).total);
+      }
+    };
+    walk(initialState(), [], 0);
+    oracle.sort((a, b) => a.cost - b.cost);
+    expect(oracle.length).toBeGreaterThanOrEqual(MAX_ALTERNATIVES);
+    // El oráculo no repite melodías: cada camino completo es único.
+    expect(new Set(oracle.map(o => JSON.stringify(o.melody))).size).toBe(oracle.length);
+    const oracleCost = new Map(oracle.map(o => [JSON.stringify(o.melody), o.cost]));
+
+    for (const algorithm of ["astar", "uniform_cost"] as const) {
+      const alternatives = searchAlternatives({ ...request, algorithm });
+      expect(alternatives).toHaveLength(MAX_ALTERNATIVES);
+      expect(alternatives.map(a => a.totalCost)).toEqual(oracle.slice(0, MAX_ALTERNATIVES).map(o => o.cost));
+      const keys = alternatives.map(a => JSON.stringify(a.melody));
+      expect(new Set(keys).size).toBe(keys.length);
+      for (const alt of alternatives) {
+        expect(oracleCost.get(JSON.stringify(alt.melody))).toBe(alt.totalCost);
+        expect(alt.validation?.allConstraintsSatisfied).toBe(true);
+      }
+    }
+
+    // Exclusión exacta contra el oráculo: prohibir todas las melodías
+    // salvo la más cara devuelve exactamente esa; prohibirlas todas deja
+    // la instancia sin solución.
+    const last = oracle[oracle.length - 1]!;
+    const onlyLast = search(request, { excludedMelodies: oracle.slice(0, -1).map(o => o.melody) });
+    expect(onlyLast.status).toBe("SOLVED");
+    expect(JSON.stringify(onlyLast.melody)).toBe(JSON.stringify(last.melody));
+    expect(onlyLast.totalCost).toBe(last.cost);
+    const noneLeft = search(request, { excludedMelodies: oracle.map(o => o.melody) });
+    expect(noneLeft.status).toBe("NO_SOLUTION");
   });
 });
