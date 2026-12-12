@@ -1,7 +1,15 @@
-# MelodyPath — CI (auditoría H-17 / P2-04).
-# Typecheck + pruebas Vitest + build en cada push y pull request.
+# MelodyPath — CI (auditoría H-17 / P2-04; H-26).
+# Typecheck + pruebas Vitest + build + pruebas E2E (Playwright/Chromium)
+# en cada push y pull request.
 # `npm audit` es informativo (no bloqueante). Los registros de cada paso
 # se conservan como artefactos del workflow.
+#
+# H-26: shell bash explícito. GitHub Actions ejecuta los pasos `run` con
+# `bash --noprofile --norc -eo pipefail` cuando el shell es bash, así que
+# una tubería `comando | tee log` devuelve el código de salida del comando
+# si este falla, no el de `tee`: un fallo real bloquea el CI aunque el
+# registro se escriba bien. Sin shell explícito, el shell por defecto
+# podría ocultar ese fallo tras el éxito de `tee`.
 name: CI
 
 on:
@@ -11,6 +19,9 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,6 +44,15 @@ jobs:
       - name: Build
         run: npm run build 2>&1 | tee build.log
 
+      # H-26: las pruebas E2E corren también en CI (antes solo las
+      # unitarias). El servidor de vista previa de playwright.config.ts
+      # sirve dist/, por eso van después del build.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium 2>&1 | tee playwright-install.log
+
+      - name: Tests E2E (Playwright)
+        run: npm run test:e2e 2>&1 | tee e2e.log
+
       - name: Audit dependencies (informativo, no bloqueante)
         run: npm audit --audit-level=high 2>&1 | tee audit.log
         continue-on-error: true
@@ -42,5 +62,7 @@ jobs:
         if: always()
         with:
           name: ci-logs
-          path: "*.log"
+          path: |
+            *.log
+            test-results/
           if-no-files-found: warn
