@@ -1,9 +1,12 @@
 % MelodyPath — Reporte de benchmark reproducible
-% Auditoría integral 2026-12-11: hallazgo H-08, acción P1-07.
-% Generado a partir de docs/benchmark/benchmark-2026-12-11.json/.csv
-% (corrida real del 2026-12-11 con scripts/benchmark.ts).
-% Compilación pendiente: en la máquina de trabajo no hay pdflatex ni
-% latexmk instalados; compilar con: latexmk -pdf docs/reporte-benchmark.tex
+% Primera auditoría: H-08 / P1-07. Segunda auditoría: H-27 (corrida
+% repetida sobre el código corregido de la rama segunda-auditoria y
+% sincronizada en JSON, CSV, README y este reporte).
+% Corrida real del 2026-12-11 con scripts/benchmark.ts sobre el commit
+% 63da535fc763badf5a4cad39b1929dbd8b3239c4 (árbol limpio), registrada en
+% docs/benchmark/benchmark-2026-12-11.json/.csv. Los commits posteriores
+% solo sincronizan documentación y resultados; no cambian el código medido.
+% Compilar con: pdflatex docs/reporte-benchmark.tex (0 errores).
 \documentclass[11pt,a4paper]{article}
 \usepackage[spanish]{babel}
 \usepackage[utf8]{inputenc}
@@ -19,15 +22,20 @@
 \maketitle
 
 \section{Resumen}
-Este reporte documenta el benchmark reproducible de MelodyPath (v0.3.0, E2),
+Este reporte documenta el benchmark reproducible de MelodyPath (v0.3.0),
 creado como corrección del hallazgo H-08 de la auditoría integral del
-11 de diciembre de 2026 (acción P1-07). El script
+11 de diciembre de 2026 (acción P1-07) y repetido sobre el código ya
+corregido de la rama \texttt{segunda-auditoria} como corrección de
+H-27 de la segunda auditoría: una sola corrida identificable, con los
+mismos números en JSON, CSV, README y este reporte. El script
 \texttt{scripts/benchmark.ts} ejecuta A* y búsqueda de costo uniforme
 (UCS) sobre seis escenarios definidos, con 1 ejecución de calentamiento y
 5 repeticiones medidas por escenario y algoritmo (60 ejecuciones medidas
 en total). Los resultados reales están en
 \texttt{docs/benchmark/benchmark-2026-12-11.json} y
-\texttt{docs/benchmark/benchmark-2026-12-11.csv}.
+\texttt{docs/benchmark/benchmark-2026-12-11.csv}, que registran el
+commit medido
+\texttt{63da535fc763badf5a4cad39b1929dbd8b3239c4} (árbol de trabajo limpio).
 
 Los dos escenarios de referencia reproducen los costos de la auditoría:
 costo 10 en 1 compás y costo 25 en 4 compases (C--Am--F--G), con el mismo
@@ -73,7 +81,8 @@ Sistema operativo & Linux 7.3.6-3-cachyos (linux x64) \\
 CPU & 12th Gen Intel(R) Core(TM) i5-12500H, 16 núcleos \\
 Memoria total & 15,2 GiB \\
 Versión del proyecto & 0.3.0 \\
-Commit & \texttt{6caede0307b60ba9245b8983d775a374359f994f} \\
+Commit medido & {\footnotesize\texttt{63da535fc763badf5a4cad39b1929dbd8b3239c4}} \\
+Rama & \texttt{segunda-auditoria} (árbol limpio) \\
 \bottomrule
 \end{tabular}
 \caption{Ambiente registrado por el propio script en el JSON.}
@@ -124,28 +133,32 @@ Medianas de 5 repeticiones. Tiempo = tiempo de pared alrededor de
 
 \begin{table}[h]
 \centering
-\small
+\footnotesize
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{lrrrrrr}
 \toprule
 Escenario & Alg. & Estado & Costo & Expand. & Sucesores & Tiempo (ms) \\
 \midrule
-ref-1-compas & A* & SOLVED & 10 & 7 & 54 & 0,988 (0,676--1,065) \\
-ref-1-compas & UCS & SOLVED & 10 & 42 & 320 & 1,819 (1,284--3,678) \\
-ref-4-compases & A* & SOLVED & 25 & 2\,265 & 44\,733 & 96,668 (82,071--105,088) \\
-ref-4-compases & UCS & SOLVED & 25 & 18\,238 & 324\,279 & 467,039 (314,323--628,657) \\
-con-silencios-1-compas & A* & SOLVED & 10 & 7 & 67 & 0,132 (0,116--0,165) \\
-con-silencios-1-compas & UCS & SOLVED & 10 & 113 & 794 & 0,882 (0,853--0,939) \\
-denso-4-compases-limitado & A* & STATE\_LIMIT & --- & 500 & 17\,288 & 16,486 (16,154--25,490) \\
-denso-4-compases-limitado & UCS & STATE\_LIMIT & --- & 500 & 12\,677 & 14,757 (13,860--15,752) \\
-frontera-4-compases-limitada & A* & FRONTIER\_LIMIT & --- & 3 & 23 & 0,139 (0,124--0,165) \\
-frontera-4-compases-limitada & UCS & FRONTIER\_LIMIT & --- & 3 & 24 & 0,121 (0,119--0,130) \\
-sin-solucion-salto-cero & A* & NO\_SOLUTION & --- & 9 & 11 & 0,122 (0,120--0,160) \\
-sin-solucion-salto-cero & UCS & NO\_SOLUTION & --- & 9 & 11 & 0,118 (0,116--0,199) \\
+ref-1-compas & A* & SOLVED & 10 & 7 & 54 & 0,760 (0,622--0,818) \\
+ref-1-compas & UCS & SOLVED & 10 & 42 & 320 & 1,623 (0,893--2,861) \\
+ref-4-compases & A* & SOLVED & 25 & 2\,265 & 44\,733 & 65,574 (54,104--75,368) \\
+ref-4-compases & UCS & SOLVED & 25 & 18\,238 & 324\,279 & 389,134 (371,982--406,573) \\
+con-silencios-1-compas & A* & SOLVED & 10 & 7 & 67 & 0,176 (0,158--0,195) \\
+con-silencios-1-compas & UCS & SOLVED & 10 & 113 & 794 & 1,591 (1,325--2,141) \\
+denso-4-compases-limitado & A* & STATE\_LIMIT & --- & 500 & 17\,288 & 20,122 (17,720--32,198) \\
+denso-4-compases-limitado & UCS & STATE\_LIMIT & --- & 500 & 12\,677 & 13,349 (11,450--14,200) \\
+frontera-4-compases-limitada & A* & FRONTIER\_LIMIT & --- & 3 & 23 & 0,212 (0,124--0,252) \\
+frontera-4-compases-limitada & UCS & FRONTIER\_LIMIT & --- & 3 & 24 & 0,125 (0,117--0,140) \\
+sin-solucion-salto-cero & A* & NO\_SOLUTION & --- & 9 & 11 & 0,202 (0,125--0,333) \\
+sin-solucion-salto-cero & UCS & NO\_SOLUTION & --- & 9 & 11 & 0,218 (0,135--0,550) \\
 \bottomrule
 \end{tabular}
-\caption{Resultados computacionales (medianas). Los casos limitados
-terminan por el presupuesto indicado: \texttt{expanded} en el caso denso
-y \texttt{frontier} en el caso de frontera.}
+\caption{Resultados computacionales de la corrida del commit indicado
+(medianas). El costo es --- (no cero) donde no hay solución: los casos
+limitados terminan por el presupuesto indicado (\texttt{expanded} en el
+caso denso, \texttt{frontier} en el de frontera) y el caso sin solución
+agota la frontera. En el JSON esas métricas son \texttt{null} y en el
+CSV quedan vacías.}
 \end{table}
 
 \begin{table}[h]
@@ -201,7 +214,7 @@ melodía óptima en cada escenario: 3 notas en 1 compás (2 s a 120 BPM) y
   \item \textbf{Beneficio de la heurística.} A* reduce las expansiones
   83,33\,\% en 1 compás (7 frente a 42) y 87,58\,\% en 4 compases
   (2\,265 frente a 18\,238); los sucesores generados bajan 83,13\,\% y
-  86,21\,\%, y el tiempo mediano 45,7\,\% y 79,3\,\%,
+  86,21\,\%, y el tiempo mediano 53,2\,\% y 83,1\,\%,
   respectivamente. Son reducciones en estos casos concretos, no una
   mejora universal ni una medida de calidad musical.
   \item \textbf{Silencios permitidos, no usados.} En
@@ -221,7 +234,7 @@ melodía óptima en cada escenario: 3 notas en 1 compás (2 s a 120 BPM) y
   límite.
   \item \textbf{Tiempos pequeños, ruido relativo.} En 1 compás los
   tiempos son sub-milisegundo y el rango relativo es amplio (por
-  ejemplo, A* en ref-1-compas: 0,676--1,065 ms); en ese escenario lo
+  ejemplo, A* en ref-1-compas: 0,622--0,818 ms); en ese escenario lo
   informativo son las expansiones y el costo, no el tiempo. En 4
   compases la diferencia de tiempo entre A* y UCS es estable en las 5
   repeticiones.
@@ -234,8 +247,10 @@ perfiles de la sección anterior (densidad, semitonos, compatibilidad)
 son medidas numéricas, no un juicio de calidad musical. Queda pendiente
 para E4: escuchar las soluciones de referencia (1 y 4 compases),
 valorar densidad, variedad, movimientos y adecuación a la progresión, y
-registrar esa valoración con fecha y oyente. Este reporte no afirma
-ninguna escucha que no haya ocurrido.
+registrar esa valoración con fecha y oyente, siguiendo el protocolo de
+\texttt{docs/evaluacion-auditiva.md}. Este reporte no afirma ninguna
+escucha que no haya ocurrido, y el costo mínimo no se equipara a
+calidad artística.
 
 \section{Limitaciones y reproducibilidad}
 \begin{itemize}
@@ -247,10 +262,12 @@ ninguna escucha que no haya ocurrido.
   \item Los escenarios cubren 1 y 4 compases con la configuración de
   referencia; no son una exploración exhaustiva del espacio de
   configuraciones.
-  \item Para reproducir: \texttt{git checkout 6caede0} (o el commit de
-  integración que se indique), \texttt{npm ci} y
-  \texttt{npm run benchmark}. Las salidas se escriben en
-  \texttt{docs/benchmark/} con la fecha en el nombre de archivo.
+  \item Para reproducir la corrida medida: \texttt{git checkout 63da535},
+  \texttt{npm ci} y \texttt{npm run benchmark} con el árbol limpio.
+  Las salidas se escriben en \texttt{docs/benchmark/} con la fecha
+  local en el nombre de archivo y el SHA de HEAD en JSON y CSV; si se
+  repite en otro commit, hay que resincronizar README y este reporte con
+  esa corrida, no mezclar números de corridas distintas.
 \end{itemize}
 
 \end{document}

@@ -107,20 +107,22 @@ Esto es un **cambio respecto a la propuesta original**, que definía S' = (t+d, 
 
 ## Benchmark reproducible
 
-`npm run benchmark` ejecuta A* y costo uniforme sobre seis escenarios definidos en `scripts/benchmark.ts` (referencias de 1 y 4 compases, un caso con silencios, dos casos limitados por presupuesto/frontera y un caso sin solución), con 1 ejecución de calentamiento y 5 repeticiones medidas por escenario y algoritmo. Escribe los resultados reales en `docs/benchmark/benchmark-2026-12-11.json` y `.csv`, y el reporte con protocolo, ambiente y discusión en `docs/reporte-benchmark.tex` (H-08 / P1-07).
+`npm run benchmark` ejecuta A* y costo uniforme sobre seis escenarios definidos en `scripts/benchmark.ts` (referencias de 1 y 4 compases, un caso con silencios, dos casos limitados por presupuesto/frontera y un caso sin solución), con 1 ejecución de calentamiento y 5 repeticiones medidas por escenario y algoritmo. Escribe los resultados reales en `docs/benchmark/benchmark-<fecha-local>.json` y `.csv` —con el SHA de HEAD, la rama y si el árbol estaba limpio registrados en ambos—, y el reporte con protocolo, ambiente y discusión en `docs/reporte-benchmark.tex` (PDF en `docs/reporte-benchmark.pdf`).
 
-Resultados de la corrida del 2026-12-11 (medianas de 5 repeticiones; tiempos orientativos, expansiones y costos deterministas):
+Corrida vigente (H-27): 2026-12-11 sobre el commit `63da535fc763badf5a4cad39b1929dbd8b3239c4` de la rama `segunda-auditoria`, con el árbol limpio; los commits posteriores solo sincronizan documentación y resultados, sin cambiar el código medido. JSON, CSV, esta tabla y el reporte LaTeX/PDF traen los mismos números de esa única corrida (medianas de 5 repeticiones; tiempos orientativos, expansiones y costos deterministas). Donde no hay solución el costo es «—», no cero: en el JSON esas métricas son `null` y en el CSV quedan vacías.
 
 | Escenario | A* costo | A* expandidos | A* mediana | UCS costo | UCS expandidos | UCS mediana |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Referencia 1 compás | 10 | 7 | 0,988 ms | 10 | 42 | 1,819 ms |
-| Referencia 4 compases C–Am–F–G | 25 | 2 265 | 96,668 ms | 25 | 18 238 | 467,039 ms |
-| Con silencios, 1 compás | 10 | 7 | 0,132 ms | 10 | 113 | 0,882 ms |
-| Denso 4 compases, limitado | STATE_LIMIT | 500 | 16,486 ms | STATE_LIMIT | 500 | 14,757 ms |
-| Frontera 4 compases, limitada | FRONTIER_LIMIT | 3 | 0,139 ms | FRONTIER_LIMIT | 3 | 0,121 ms |
-| Sin solución, salto cero | NO_SOLUTION | 9 | 0,122 ms | NO_SOLUTION | 9 | 0,118 ms |
+| Referencia 1 compás | 10 | 7 | 0.760 ms | 10 | 42 | 1.623 ms |
+| Referencia 4 compases C–Am–F–G | 25 | 2 265 | 65.574 ms | 25 | 18 238 | 389.134 ms |
+| Con silencios, 1 compás | 10 | 7 | 0.176 ms | 10 | 113 | 1.591 ms |
+| Denso 4 compases, limitado | — | 500 | 20.122 ms | — | 500 | 13.349 ms |
+| Frontera 4 compases, limitada | — | 3 | 0.212 ms | — | 3 | 0.125 ms |
+| Sin solución, salto cero | — | 9 | 0.202 ms | — | 9 | 0.218 ms |
 
-La evaluación auditiva de las melodías generadas queda como **pendiente explícita** de E4: no se afirma ninguna escucha que no haya ocurrido.
+Estados: los tres primeros escenarios terminan `SOLVED` en ambos algoritmos (la referencia de costo 10 se conserva); el caso denso termina `STATE_LIMIT` (presupuesto de expansiones), el de frontera `FRONTIER_LIMIT` y el de salto cero `NO_SOLUTION`. Un caso limitado no afirma que no exista solución, solo que el presupuesto se agotó.
+
+La evaluación auditiva de las melodías generadas queda como **pendiente explícita** de E4: no se afirma ninguna escucha que no haya ocurrido. El protocolo y la hoja de escucha están en [`docs/evaluacion-auditiva.md`](docs/evaluacion-auditiva.md); el costo mínimo no se equipara a calidad artística.
 
 ## Audio y atribución
 
