@@ -1,5 +1,7 @@
 /**
- * Benchmark reproducible de MelodyPath (H-08 / P1-07, auditoría 2026-12-11).
+ * Benchmark reproducible de MelodyPath (H-08 / P1-07; H-27, segunda
+ * auditoría: corrida identificable por commit, sin ceros donde una
+ * métrica no aplica).
  *
  * Ejecuta A* y búsqueda de costo uniforme sobre escenarios definidos, con
  * 1 ejecución de calentamiento y 5 repeticiones medidas por escenario y
@@ -8,7 +10,11 @@
  * secondsPerTick); no inventa métricas.
  *
  * Uso: npm run benchmark
- * Salida: docs/benchmark/benchmark-2026-12-11.json y .csv
+ * Salida: docs/benchmark/benchmark-<fecha-local>.json y .csv, con el SHA
+ * de HEAD (y si el árbol estaba limpio) registrados en ambos archivos.
+ * Para que la corrida identifique el código medido, ejecútese con el
+ * árbol limpio sobre el commit que se quiere medir; README y el reporte
+ * LaTeX deben citar ese mismo SHA y los números de esa corrida.
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { arch, cpus, platform, release, totalmem, type as osType } from "node:os";
@@ -21,7 +27,9 @@ import { secondsPerTick } from "../src/core/music/rhythm.js";
 import type { SearchRequest, SearchResult } from "../src/types/search.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const DATE = "2026-12-11";
+const now = new Date();
+const DATE = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+  .map((n, i) => String(n).padStart(i === 0 ? 4 : 2, "0")).join("-");
 const WARMUP_RUNS = 1;
 const MEASURED_RUNS = 5;
 
@@ -162,6 +170,12 @@ function median(values: number[]): number {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
+/** Mediana ignorando null; null si ningún valor aplica (H-27: nunca 0). */
+function medianNullable(values: (number | null)[]): number | null {
+  const present = values.filter((v): v is number => v !== null);
+  return present.length ? median(present) : null;
+}
+
 interface MusicalMetrics {
   notes: number | null;
   rests: number | null;
@@ -216,6 +230,7 @@ function musicalMetrics(result: SearchResult, request: SearchRequest): MusicalMe
 }
 
 interface RunRow {
+  gitCommit: string | null;
   scenario: string;
   algorithm: string;
   repetition: number;
@@ -244,9 +259,9 @@ interface RunRow {
   totalDurationSeconds: number | null;
 }
 
-function gitCommit(): string | null {
+function git(command: string): string | null {
   try {
-    return execSync("git rev-parse HEAD", { cwd: ROOT, encoding: "utf8" }).trim();
+    return execSync(`git ${command}`, { cwd: ROOT, encoding: "utf8" }).trim();
   } catch {
     return null;
   }
@@ -263,7 +278,9 @@ async function main(): Promise<void> {
     cpuCores: cpuList.length,
     memoryTotalGiB: Math.round((totalmem() / 2 ** 30) * 10) / 10,
     projectVersion: pkg.version,
-    gitCommit: gitCommit(),
+    gitCommit: git("rev-parse HEAD"),
+    gitBranch: git("branch --show-current"),
+    gitWorkingTreeClean: git("status --porcelain") === "",
     protocol: {
       warmupRunsPerScenarioAndAlgorithm: WARMUP_RUNS,
       measuredRepetitionsPerScenarioAndAlgorithm: MEASURED_RUNS,
@@ -285,6 +302,7 @@ async function main(): Promise<void> {
         if (!measured) continue;
         const music = musicalMetrics(result, request);
         runs.push({
+          gitCommit: environment.gitCommit,
           scenario: scenario.id,
           algorithm,
           repetition: rep - WARMUP_RUNS + 1,
@@ -312,7 +330,7 @@ async function main(): Promise<void> {
         `${scenario.id} / ${algorithm}: ${statuses}` +
           ` costo=${last[0]?.totalCost ?? "—"}` +
           ` mediana=${median(last.map((r) => r.wallMs)).toFixed(3)} ms` +
-          ` expandidos=${median(last.map((r) => r.expandedStates ?? 0))}`,
+          ` expandidos=${medianNullable(last.map((r) => r.expandedStates)) ?? "—"}`,
       );
     }
   }
@@ -321,7 +339,9 @@ async function main(): Promise<void> {
     ALGORITHMS.map((algorithm) => {
       const rows = runs.filter((r) => r.scenario === scenario.id && r.algorithm === algorithm);
       const wall = rows.map((r) => r.wallMs);
-      const num = (key: keyof RunRow) => rows.map((r) => (r[key] as number | null) ?? 0);
+      // H-27: las métricas que no aplican (sin solución / caso limitado)
+      // quedan en null en el resumen, no en 0.
+      const num = (key: keyof RunRow) => rows.map((r) => r[key] as number | null);
       return {
         scenario: scenario.id,
         algorithm,
@@ -330,14 +350,14 @@ async function main(): Promise<void> {
         limitReasons: [...new Set(rows.map((r) => r.limitReason).filter((x) => x !== null))],
         totalCost: [...new Set(rows.map((r) => r.totalCost))],
         wallMs: { median: median(wall), min: Math.min(...wall), max: Math.max(...wall) },
-        expandedStatesMedian: median(num("expandedStates")),
-        generatedStatesMedian: median(num("generatedStates")),
-        registeredStatesMedian: median(num("registeredStates")),
-        maxFrontierSizeMedian: median(num("maxFrontierSize")),
-        notesMedian: median(num("notes")),
-        restsMedian: median(num("rests")),
-        totalSemitonesMedian: median(num("totalSemitones")),
-        harmonicCompatibilityMedian: median(num("harmonicCompatibility")),
+        expandedStatesMedian: medianNullable(num("expandedStates")),
+        generatedStatesMedian: medianNullable(num("generatedStates")),
+        registeredStatesMedian: medianNullable(num("registeredStates")),
+        maxFrontierSizeMedian: medianNullable(num("maxFrontierSize")),
+        notesMedian: medianNullable(num("notes")),
+        restsMedian: medianNullable(num("rests")),
+        totalSemitonesMedian: medianNullable(num("totalSemitones")),
+        harmonicCompatibilityMedian: medianNullable(num("harmonicCompatibility")),
       };
     }),
   );
@@ -357,7 +377,7 @@ async function main(): Promise<void> {
   await writeFile(jsonPath, JSON.stringify(report, null, 2) + "\n", "utf8");
 
   const headers: (keyof RunRow)[] = [
-    "scenario", "algorithm", "repetition", "status", "limitReason", "totalCost", "optimal",
+    "gitCommit", "scenario", "algorithm", "repetition", "status", "limitReason", "totalCost", "optimal",
     "wallMs", "executionTimeMs", "expandedStates", "generatedStates", "registeredStates",
     "maxFrontierSize", "discardedDominated", "discardedInvalid", "stalePops", "notes", "rests",
     "distinctPitches", "distinctDurations", "totalSemitones", "maxInterval",
