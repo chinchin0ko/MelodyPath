@@ -1,6 +1,6 @@
-# MelodyPath — E2 / v0.3
+# MelodyPath — v0.3.0
 
-Estudio musical local para configurar, generar, visualizar y escuchar melodías mediante A* y búsqueda de costo uniforme. Incluye el motor independiente de E1 y la aplicación de E2 en React, Vite y Web Audio.
+Estudio musical local para configurar, generar, visualizar, analizar, editar y escuchar melodías mediante A* y búsqueda de costo uniforme. Incluye el motor de búsqueda (E1), la aplicación en React, Vite y Web Audio (E2), el análisis didáctico, la edición manual y los proyectos JSON (E3), las propuestas alternativas (RF-18), la exportación MIDI (RF-20) y el benchmark reproducible (E4, con la evaluación auditiva aún pendiente: ver `docs/evaluacion-auditiva.md`).
 
 **Especificación vigente:** `MelodyPath_Especificacion_Tecnica_v1.1.md` (v1.1). El archivo `MelodyPath_Especificacion_Tecnica.md` (v1.0) es el diseño histórico y no debe usarse como referencia vigente (H-15).
 
@@ -19,9 +19,10 @@ Abre la dirección que imprime Vite, normalmente **http://127.0.0.1:5173**.
 2. Ajusta un acorde por compás. Las opciones avanzadas incluyen variedad, repeticiones, pesos y presupuestos.
 3. Pulsa **Generar melodía**. El motor trabaja en un Web Worker; puedes cancelar la ejecución.
 4. Pulsa **Reproducir** para activar el audio y cargar las muestras locales. Usa pausa, detener, bucle y tempo entre 40 y 240 BPM.
-5. Selecciona una nota para consultar el desglose de costo. Ajusta volumen general, volumen por pista y los botones M para silenciar.
+5. Selecciona una nota para consultar su análisis y el desglose de costo. Ajusta volumen general, volumen por pista y los botones M para silenciar.
+6. En el inspector pegado al piano roll, las pestañas **Análisis**, **Métricas**, **Proyecto**, **Alternativas** y **Exportar** reúnen la explicación didáctica de cada nota, las métricas de la melodía, la edición manual y el guardado/carga de proyectos JSON, hasta 3 propuestas alternativas y la exportación MIDI. También puedes abrir un proyecto guardado desde la cabecera, sin generar una melodía antes.
 
-La configuración inicial reproduce la referencia de costo 10. Cambiar reglas musicales, algoritmo o presupuestos elimina el resultado anterior para evitar atribuirlo a otra configuración. El tempo solo afecta al audio y conserva la melodía. El piano roll es de solo lectura; la edición y persistencia de proyectos corresponden a E3.
+La configuración inicial reproduce la referencia de costo 10. Cambiar reglas musicales, algoritmo o presupuestos elimina el resultado anterior para evitar atribuirlo a otra configuración. El tempo es único para la configuración, el audio, el proyecto guardado y la exportación MIDI. El piano roll visualiza y selecciona las notas (su rango se amplía si una nota editada queda fuera del registro configurado); la edición manual se hace en la pestaña Proyecto, con el costo actual recalculado y separado del costo original de la melodía generada.
 
 ## Comprobar y compilar
 
@@ -35,7 +36,7 @@ npm run benchmark
 
 Las pruebas de navegador utilizan Chromium de Playwright. Si no está instalado, ejecuta `npx playwright install chromium`. `test:e2e` inicia y detiene una vista previa de `dist` en el puerto 4173: ejecuta `build` antes de probar cambios. Para revisar manualmente la compilación usa `npm run preview`.
 
-La integración continua (`.github/workflows/ci.yml`) ejecuta `typecheck`, las pruebas de Vitest y `build` en cada push y pull request, con `npm audit` informativo (no bloqueante) y los registros conservados como artefactos.
+La integración continua (`.github/workflows/ci.yml`) ejecuta `typecheck`, las pruebas de Vitest, `build` y las pruebas E2E de Playwright (Chromium) en cada push y pull request, con shell bash explícito (`pipefail`: un fallo real bloquea el CI aunque el registro se escriba bien), `npm audit` informativo (no bloqueante) y los registros conservados como artefactos.
 
 ## Conservar el flujo JSON de E1
 
@@ -55,10 +56,13 @@ El comando produce `SearchResult` en JSON. `--silent` evita el encabezado de npm
 - Progreso, cancelación mediante terminación del Worker e identificación de solicitudes para ignorar respuestas obsoletas.
 - Piano roll con selección, zoom y posición sincronizada con el reloj de audio.
 - Piano acústico local, acompañamiento, pausa/reanudación, tempo, bucle y mezcla.
-- Propuestas alternativas (RF-18): hasta 3 melodías válidas por configuración, ordenadas por costo; solo la primera es la óptima.
+- Propuestas alternativas (RF-18): hasta 3 melodías válidas por configuración, ordenadas por costo no decreciente; solo la primera es la óptima global y cada siguiente es la óptima excluyendo exactamente las anteriores.
 - Exportación MIDI (RF-20): la melodía actual con su acompañamiento como archivo `.mid` estándar (formato 1, 480 ticks por negra, tempo de la configuración).
+- Análisis didáctico (E3): intervalos, grados y función armónica de cada nota en la tonalidad vigente, con explicación al pasar el cursor o enfocar la nota y detalle completo en el inspector.
+- Métricas (E3): densidad, variedad, compatibilidad armónica y desglose de costos de la melodía actual.
+- Edición y proyectos (E3): edición manual de la melodía con validación y costo recalculado; guardar y abrir proyectos JSON versionados (también desde la cabecera, sin generar antes). La optimalidad de un proyecto importado o editado solo se certifica tras reverificarla con una búsqueda real; restaurar el original no la certifica por sí solo.
 
-Las pruebas cubren el ejemplo de costo 10, la heurística frente a costos exactos en escenarios pequeños, validación, límites, reconstrucción y comparación de ambos algoritmos en dos y cuatro compases. La prueba de navegador mide una señal de audio no nula, verifica transporte y errores de muestras, y comprueba la vista móvil. Estas comprobaciones no sustituyen una evaluación auditiva de calidad musical.
+Las pruebas cubren el ejemplo de costo 10, la heurística frente a costos exactos en escenarios pequeños, validación, límites, reconstrucción, comparación de ambos algoritmos en dos y cuatro compases, análisis y métricas, edición y persistencia de proyectos, alternativas contrastadas con enumeración exhaustiva en una instancia pequeña, y exportación MIDI. Las pruebas de navegador miden una señal de audio no nula, verifican transporte y errores de muestras, el inspector con pestañas, la apertura de proyectos y la vista móvil. Estas comprobaciones no sustituyen una evaluación auditiva de calidad musical.
 
 ## Resolución rítmica
 
@@ -147,14 +151,14 @@ El navegador requiere una interacción para activar el audio. Las notas se progr
 
 ## Decisiones y límites
 
-- E2 amplía la validación de uno a cuatro compases, conservando hasta ocho alturas. Un escenario grande puede terminar por presupuesto; no se promete solución para cualquier combinación.
+- El alcance es de uno a cuatro compases, conservando hasta ocho alturas. Un escenario grande puede terminar por presupuesto; no se promete solución para cualquier combinación.
 - `SearchResult.algorithm` es `null` cuando falta el algoritmo o es inválido.
 - `Chord.name` es una etiqueta; `root` y `pitchClasses` definen la tríada.
 - Los eventos generados usan `velocity: 90`, sin efecto en el costo.
-- Los costos usan números de JavaScript; los pesos fraccionarios están sujetos a precisión de coma flotante.
+- Los costos son exactos en el dominio admitido: los pesos van de 0 a 100 en pasos de 0.5 y la aritmética interna escala por 8 (enteros exactos, sin pérdida de precisión de coma flotante en las comparaciones); solo la presentación divide por 8.
 - La cancelación puede conservar únicamente el último progreso recibido, nunca métricas finales inventadas.
-- El archivo de configuración JSON y las especificaciones originales se conservan; no hay base de datos ni guardado automático de la sesión.
+- Los proyectos se guardan y abren como JSON versionado de forma manual; no hay base de datos ni guardado automático de la sesión. El archivo de configuración JSON de E1 y las especificaciones originales se conservan.
 
 Fuentes técnicas: [Web Workers en Vite](https://vite.dev/guide/features#web-workers) y [programación de muestras con Web Audio](https://developer.mozilla.org/en-US/docs/Web/API/AudioBufferSourceNode/start).
 
-E3 incorporará análisis didáctico, edición y proyectos JSON; E4 ampliará la evaluación experimental y musical.
+E3 (análisis didáctico, edición y proyectos JSON) está implementado. De E4, el benchmark reproducible está hecho y sincronizado con una corrida identificable por commit; la evaluación auditiva tiene protocolo y hoja de escucha en `docs/evaluacion-auditiva.md`, pero la escucha de Juan sigue pendiente y no se afirma ningún resultado auditivo.
