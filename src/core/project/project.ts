@@ -15,10 +15,10 @@ import type {
 // (certifyProject, en el coordinador). Al importar, optimalityVerified
 // siempre se reinicia a false.
 // (H-18): la procedencia se guarda aparte en `originalVerifiedInSession`:
-// true solo si el original salio del buscador en ESTA sesion.
+// true solo si el original se generó o se verificó contra el óptimo en esta sesión.
 // restoreOriginal solo re-certifica cuando ese marcador es true; un
 // original importado, diga lo que diga su bandera `optimal`, jamas se
-// certifica al restaurar.
+// certifica al restaurar sin una búsqueda de verificación previa.
 
 export type ProjectOrigin = "generated" | "edited";
 
@@ -57,11 +57,12 @@ export interface MelodyProject {
   /**
    * Procedencia de la certificacion (H-18): true solo cuando el resultado
    * original de ESTA sesion salio del buscador con optimal=true
-   * (createProject / certifyProject). Nunca se lee de un archivo
+   * (createProject), o su validez y costo se verificaron contra el óptimo
+   * (certifyProject). Nunca se lee de un archivo
    * (parseProject siempre lo pone en false) y no se guarda en el JSON
    * (serializeProject lo omite). Es lo que permite que restoreOriginal
    * recupere la certificacion de un original verificado en sesion sin
-   * certificar jamas un original importado.
+   * certificar un original importado sin una búsqueda de verificación previa.
    */
   originalVerifiedInSession: boolean;
   createdAt: string;
@@ -277,19 +278,21 @@ export function withMelody(project: MelodyProject, melody: MusicalEvent[]): Melo
   };
 }
 
-/** Re-certifica un proyecto tras re-ejecutar la busqueda (App: verificar optimalidad).
- * Solo la llama el coordinador cuando la melodia de trabajo coincide con la
- * solucion optima recien calculada; el original se sustituye por ese resultado. */
+/** Certifica por validez y costo exacto, conservando melodía y original histórico. */
 export function certifyProject(project: MelodyProject, result: SearchResult): MelodyProject {
-  if (result.status !== "SOLVED" || !result.melody) throw new Error("Solo se puede certificar con una busqueda resuelta (SOLVED).");
+  const status = projectStatus(project);
+  if (result.status !== "SOLVED" || !result.optimal || !result.melody ||
+      !status.validation?.allConstraintsSatisfied || status.cost?.total !== result.totalCost) {
+    throw new Error("La melodía no tiene el costo óptimo de una búsqueda resuelta (SOLVED).");
+  }
+  const original = project.original;
+  const originalVerified = !!original?.melody &&
+    validateSolution(original.melody, project.config).allConstraintsSatisfied &&
+    recomputeCost(original.melody, project.config)?.total === result.totalCost;
   return {
     ...project,
-    config: structuredClone(project.config),
-    original: structuredClone(result),
-    melody: structuredClone(result.melody),
-    origin: "generated",
-    optimalityVerified: result.optimal === true,
-    originalVerifiedInSession: result.optimal === true,
+    optimalityVerified: true,
+    originalVerifiedInSession: originalVerified,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -306,7 +309,7 @@ export function restoreOriginal(project: MelodyProject): MelodyProject {
     original: structuredClone(project.original),
     melody: structuredClone(project.original.melody),
     origin: "generated",
-    optimalityVerified: project.originalVerifiedInSession && project.original.optimal === true,
+    optimalityVerified: project.originalVerifiedInSession,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -316,10 +319,7 @@ export function projectStatus(project: MelodyProject): ProjectStatus {
   const validation = structural.length === 0 ? validateSolution(project.melody, project.config) : null;
   const warnings = structural.length === 0 ? analyzeMelody(project.melody, project.config) : [];
   const cost = recomputeCost(project.melody, project.config);
-  const originalMelody = project.original?.status === "SOLVED" ? project.original.melody : null;
-  const unchanged = originalMelody !== null && sameMelody(project.melody, originalMelody);
-  const certifiedOptimal = project.origin === "generated" && unchanged &&
-    project.original?.optimal === true && project.optimalityVerified === true &&
+  const certifiedOptimal = project.optimalityVerified === true &&
     validation?.allConstraintsSatisfied === true;
   return { validation, warnings, certifiedOptimal, cost };
 }
@@ -357,6 +357,7 @@ export function parseProject(input: unknown): ParseProjectResult {
     errors.push("algorithm debe ser astar o uniform_cost.");
   }
   if (!isObject(input.config)) errors.push("config debe ser un objeto.");
+  if (input.limits !== undefined && !isObject(input.limits)) errors.push("limits debe ser un objeto.");
   const requestErrors = isObject(input.config) && (algorithm === "astar" || algorithm === "uniform_cost")
     ? validateRequest({ algorithm, config: input.config as unknown as SearchConfig, limits: isObject(input.limits) ? input.limits as SearchRequest["limits"] : undefined })
     : [];
@@ -369,14 +370,25 @@ export function parseProject(input: unknown): ParseProjectResult {
     if (!isObject(input.original)) {
       errors.push("original debe ser null o un objeto de resultado de búsqueda.");
     } else {
-      const orig = input.original as Partial<SearchResult>;
-      if (typeof orig.status !== "string") errors.push("original.status debe ser una cadena.");
-      if (orig.melody !== null && orig.melody !== undefined) {
-        const structural = validateEventsStructural(orig.melody, config);
-        if (structural.length > 0) errors.push(`Melodía original inválida: ${structural[0]}`);
+      const orig = input.original;
+      // Un proyecto solo puede tener como original una búsqueda resuelta.
+      // Los contadores externos son históricos no verificables: se descartan.
+      if (orig.status !== "SOLVED") errors.push("original.status debe ser SOLVED.");
+      if (typeof orig.totalCost !== "number" || !Number.isFinite(orig.totalCost) || orig.totalCost < 0) {
+        errors.push("original.totalCost debe ser un número finito no negativo.");
       }
-      // La bandera optimal del archivo se ignora: solo se conserva el registro.
-      if (errors.length === 0) original = structuredClone(orig) as SearchResult;
+      const structural = validateEventsStructural(orig.melody, config);
+      if (structural.length > 0) errors.push(`Melodía original inválida: ${structural[0]}`);
+      if (errors.length === 0) {
+        const melody = structuredClone(orig.melody) as MusicalEvent[];
+        const cost = recomputeCost(melody, config)!;
+        original = {
+          status: "SOLVED", algorithm: algorithm as SearchRequest["algorithm"],
+          ticksPerQuarter: config.ticksPerQuarter ?? 2,
+          optimal: orig.optimal === true, melody, totalCost: cost.total,
+          costBreakdown: cost.breakdown, validation: validateSolution(melody, config), statistics: null,
+        };
+      }
     }
   }
   if (errors.length > 0) return { errors };

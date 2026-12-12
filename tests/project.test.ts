@@ -124,7 +124,7 @@ describe("proyecto versionado (H-05 / P1-04)", () => {
     const result = search(request);
     expect(result.status).toBe("SOLVED");
     const project = createProject(request, result);
-    // Melodía válida pero subóptima (Do4→Fa4→Sol4, costo 13) que se hace
+    // Melodía con infracción de salto (Do4→Fa4→Sol4, costo 13) que se hace
     // pasar por óptima en el JSON.
     const suboptimal = structuredClone(result.melody!);
     suboptimal.find(e => e.pitch === 64)!.pitch = 65;
@@ -192,5 +192,79 @@ describe("proyecto versionado (H-05 / P1-04)", () => {
     if ("errors" in parsed) return;
     expect(parsed.project.config.bpm).toBe(120);
     expect(parsed.project.limits?.maxExecutionTimeMs).toBe(1234);
+  });
+});
+
+describe("tercera auditoría: importación y certificación", () => {
+  const rawProject = () => {
+    const request = reference();
+    return JSON.parse(serializeProject(createProject(request, search(request))));
+  };
+  it.each([
+    { status: "SOLVED" },
+    { status: "SOLVED", melody: null, totalCost: 10 },
+    { status: "inventado", melody: [], totalCost: 10 },
+  ])("H-29: rechaza originales incompletos sin lanzar excepciones", original => {
+    expect(parseProject({ ...rawProject(), original })).toHaveProperty("errors");
+  });
+  it.each([null, [], "100", 100, true, { maxExpandedStates: "100" }])("H-29: rechaza límites malformados %j", limits => {
+    expect(parseProject({ ...rawProject(), limits })).toHaveProperty("errors");
+  });
+  it("H-29: recalcula costo, desglose y validación; descarta estadísticas externas", () => {
+    const raw = rawProject();
+    raw.original.totalCost = 999;
+    raw.original.costBreakdown = "falso";
+    raw.original.validation = "falso";
+    raw.original.statistics = { expandedStates: -99 };
+    const parsed = parseProject(raw);
+    if ("errors" in parsed) throw new Error(parsed.errors.join(" "));
+    expect(parsed.project.original?.totalCost).toBe(10);
+    expect(parsed.project.original?.validation?.allConstraintsSatisfied).toBe(true);
+    expect(parsed.project.original?.statistics).toBeNull();
+    expect(projectStatus(restoreOriginal(parsed.project)).certifiedOptimal).toBe(false);
+  });
+  it.each([-1, "10", null, Infinity])("H-29: rechaza costos no numéricos o inválidos %j", totalCost => {
+    const raw = rawProject();
+    raw.original.totalCost = totalCost;
+    expect(parseProject(raw)).toHaveProperty("errors");
+  });
+  it("H-31: una melodía válida de costo 14 no recupera falsa optimalidad al restaurar", () => {
+    const raw = rawProject();
+    const melody = [
+      { pitch: 60, start: 0, duration: 2, velocity: 90 },
+      { pitch: 62, start: 2, duration: 1, velocity: 90 },
+      { pitch: 64, start: 3, duration: 1, velocity: 90 },
+      { pitch: 67, start: 4, duration: 4, velocity: 90 },
+    ];
+    const status = projectStatus(withMelody(raw, melody));
+    expect(status.validation?.allConstraintsSatisfied).toBe(true);
+    expect(status.cost?.total).toBe(14);
+    raw.melody = melody;
+    raw.original.melody = melody;
+    raw.original.totalCost = 14;
+    raw.original.optimal = raw.optimalityVerified = raw.originalVerifiedInSession = true;
+    const parsed = parseProject(raw);
+    if ("errors" in parsed) throw new Error(parsed.errors.join(" "));
+    expect(projectStatus(restoreOriginal(parsed.project)).certifiedOptimal).toBe(false);
+    expect(() => certifyProject(parsed.project, search(reference()))).toThrow();
+  });
+  it("H-30: certifica un empate sin reemplazar la melodía ni el original", () => {
+    const request = reference();
+    const result = search(request);
+    const project = createProject(request, result);
+    const melody = structuredClone(project.melody);
+    melody[1].duration = 4;
+    melody[2].start = 6;
+    melody[2].duration = 2;
+    expect(melody).not.toEqual(result.melody);
+    const edited = withMelody(project, melody);
+    expect(projectStatus(edited).validation?.allConstraintsSatisfied).toBe(true);
+    expect(projectStatus(edited).cost?.total).toBe(result.totalCost);
+    const certified = certifyProject(edited, result);
+    expect(certified.melody).toEqual(melody);
+    expect(certified.original).toEqual(project.original);
+    expect(certified.origin).toBe("edited");
+    expect(projectStatus(certified).certifiedOptimal).toBe(true);
+    expect(projectStatus(withMelody(certified, melody)).certifiedOptimal).toBe(false);
   });
 });

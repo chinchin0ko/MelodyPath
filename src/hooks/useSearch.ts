@@ -6,6 +6,7 @@ import { MAX_ALTERNATIVES } from "../core/search/alternatives.js";
 export function useSearch() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<SearchResult | null>(null);
+  const [resultRequestId, setResultRequestId] = useState<number | null>(null);
   const [progress, setProgress] = useState<SearchStatistics | null>(null);
   const [alternatives, setAlternatives] = useState<SearchResult[] | null>(null);
   const [alternativesBusy, setAlternativesBusy] = useState(false);
@@ -19,11 +20,12 @@ export function useSearch() {
   function clear() {
     terminate(); altWorker.current?.terminate(); altWorker.current = null;
     active.current = null; latestProgress.current = null;
-    setBusy(false); setResult(null); setProgress(null);
+    setBusy(false); setResult(null); setResultRequestId(null); setProgress(null);
     setAlternatives(null); setAlternativesBusy(false);
   }
   function end(status: "ERROR" | "CANCELLED", errors?: string[]) {
     const algorithm = active.current?.algorithm ?? null;
+    setResultRequestId(id.current);
     terminate(); setBusy(false);
     setResult({ status, algorithm, ticksPerQuarter: active.current?.config.ticksPerQuarter ?? 2, optimal: false, totalCost: null, melody: null, costBreakdown: null,
       statistics: latestProgress.current, validation: null, errors });
@@ -39,13 +41,14 @@ export function useSearch() {
         if (event.data.type === "PROGRESS") {
           latestProgress.current = event.data.statistics; setProgress(event.data.statistics);
         } else if (event.data.type === "SEARCH_RESULT") {
-          setResult(event.data.result); setBusy(false); instance.terminate(); worker.current = null;
+          setResultRequestId(requestId); setResult(event.data.result); setBusy(false); instance.terminate(); worker.current = null;
         }
       };
       instance.onerror = () => { if (id.current === requestId) end("ERROR", ["No se pudo ejecutar el motor de búsqueda."]); };
       instance.onmessageerror = () => { if (id.current === requestId) end("ERROR", ["No se pudo leer la respuesta del motor."]); };
       instance.postMessage({ type: "START_SEARCH", requestId, request: active.current });
     } catch (error) { end("ERROR", [error instanceof Error ? error.message : String(error)]); }
+    return requestId;
   }
   /** Genera hasta 3 alternativas en un Worker aparte (RF-18): no bloquea la interfaz ni la búsqueda principal. */
   function runAlternatives(request: SearchRequest, count: number = MAX_ALTERNATIVES) {
@@ -67,5 +70,5 @@ export function useSearch() {
       instance.postMessage({ type: "START_ALTERNATIVES", requestId, request: structuredClone(request), count });
     } catch { setAlternativesBusy(false); }
   }
-  return { busy, result, progress, run, clear, cancel: () => end("CANCELLED"), alternatives, alternativesBusy, runAlternatives };
+  return { busy, result, resultRequestId, progress, run, clear, cancel: () => end("CANCELLED"), alternatives, alternativesBusy, runAlternatives };
 }

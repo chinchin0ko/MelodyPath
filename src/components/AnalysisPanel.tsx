@@ -35,6 +35,7 @@ export function AnalysisPanel({ analysis, weightedCost }: Props) {
         {analysis.melodicRole && <div><dt>Recurso melódico</dt><dd>{analysis.melodicRole}</dd></div>}
         <div><dt>Contexto rítmico</dt><dd>{analysis.rhythmic.strongBeat ? "Tiempo fuerte" : "Tiempo débil"} · {analysis.rhythmic.beats} {analysis.rhythmic.beats === 1 ? "tiempo" : "tiempos"}</dd></div>
       </dl>}
+      <p className="muted">Los recursos melódicos son una interpretación aproximada: los vecinos se analizan bajo el acorde de la nota seleccionada, incluso si cambia la armonía.</p>
       <p className="analysis-explanation">{analysis.explanation}</p>
       {weightedCost && <p className="muted"><small>Costo ponderado de A* (por separado, no explica la decisión): base {weightedCost.base} · intervalo {weightedCost.interval} · armonía {weightedCost.harmony} · repetición {weightedCost.repetition} · total {weightedCost.total}. La elección de la nota depende del costo global de toda la melodía, no solo de este costo local.</small></p>}
     </>}

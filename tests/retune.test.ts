@@ -130,3 +130,11 @@ describe("H-13: nombres de notas sensibles a la tonalidad", () => {
     expect(tonicName(7)).toBe("Sol");
   });
 });
+
+it.each([undefined, 2] as const)("H-28: cambiar escala o tonalidad conserva la resolución antigua %s", resolution => {
+  const c = { ...defaultConfig(), ticksPerQuarter: resolution, bars: 2, allowedDurations: [1, 2, 4], progression: [chord(0, "major", 0, 2), chord(7, "major", 1, 2)] };
+  for (const next of [retune(c, 7, "major", 4), retune(c, 0, "minor", 4)]) {
+    expect(next.progression.map(ch => [ch.start, ch.duration])).toEqual([[0, 8], [8, 8]]);
+    expect(next.allowedDurations).toEqual([1, 2, 4]);
+  }
+});

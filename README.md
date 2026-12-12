@@ -128,6 +128,19 @@ Estados: los tres primeros escenarios terminan `SOLVED` en ambos algoritmos (la 
 
 La evaluación auditiva de las melodías generadas queda como **pendiente explícita** de E4: no se afirma ninguna escucha que no haya ocurrido. El protocolo y la hoja de escucha están en [`docs/evaluacion-auditiva.md`](docs/evaluacion-auditiva.md); el costo mínimo no se equipara a calidad artística.
 
+## Seguimiento de la tercera auditoría (11 de diciembre de 2026)
+
+- **H-28:** los controles respetan la resolución del proyecto. En Q=2 se muestran corchea, negra y blanca; cambiar acordes, escala, tonalidad o número de compases conserva los ocho ticks por compás. No se migra el archivo ni cambia la compatibilidad de la CLI.
+- **H-29:** un original debe declarar `SOLVED`, incluir una melodía estructuralmente válida y un costo numérico finito no negativo. El costo, desglose y validación se recalculan; las estadísticas externas se descartan porque no pueden verificarse. Los límites malformados se rechazan. Importar o restaurar no acepta las banderas externas como prueba de optimalidad.
+- **H-30:** generación y verificación se asocian a un identificador de solicitud y a la configuración capturada. Importar o invalidar descarta la intención pendiente. La certificación exige validez y el mismo costo exacto que una búsqueda óptima; admite empates sin reemplazar la melodía ni el original histórico. Editar vuelve a retirar la certificación.
+- **H-31:** se conserva el caso con infracción de salto y se agrega Do4–Re4–Mi4–Sol4 con duraciones 2,1,1,4 (Q=2), comprobando primero su validez y costo 14 antes de intentar falsificar la certificación.
+
+También se completó el contexto tonal de las etiquetas restantes y se indica en el análisis que la interpretación de recursos melódicos es aproximada cuando cambia el acorde.
+
+Las regresiones están en `tests/project.test.ts`, `tests/retune.test.ts` y `e2e/third-audit.spec.ts`. Validación local del 11 de diciembre de 2026: compilación y tipos correctos, 182/182 pruebas Vitest, 19/19 pruebas Playwright/Chromium y cero vulnerabilidades reportadas por `npm audit --audit-level=high`. Esta ejecución local no sustituye una nueva ejecución remota de GitHub Actions sobre el commit de entrega. El benchmark publicado conserva su procedencia histórica; no se modificó el motor de búsqueda ni se atribuyen sus tiempos a esta revisión.
+
+**Pendiente para la entrega:** completar la escucha humana y guardar sus proyectos y juicios reales según `docs/evaluacion-auditiva.md`; confirmar el workflow remoto del commit de estas correcciones. No se presentan esos pasos como realizados.
+
 ## Audio y atribución
 
 `public/samples/piano/` incluye 17 muestras MP3 de Salamander Grand Piano, de **Alexander Holm**, bajo **CC BY 3.0**, seleccionadas de [la distribución de Tone.js](https://github.com/Tonejs/audio/tree/master/salamander). Ocupan aproximadamente 950 kB y se sirven desde la propia aplicación; el navegador no carga sonidos ni fuentes desde servicios externos.

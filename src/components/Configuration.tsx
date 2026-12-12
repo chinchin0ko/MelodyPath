@@ -1,4 +1,4 @@
-import { RHYTHM_FIGURES } from "../core/music/rhythm.js";
+import { RHYTHM_FIGURES, ticksPerQuarter } from "../core/music/rhythm.js";
 import type { SearchAlgorithm, SearchConfig, SearchLimits } from "../types/search.js";
 import { getScaleNotes } from "../core/music/model.js";
 import { changeOctave, chord, noteName, retune } from "../ui/music.js";
@@ -16,7 +16,7 @@ export function Configuration({ config: c, onChange, algorithm, setAlgorithm, li
   const octave = Math.floor(c.minPitch / 12) - 1;
   const update = (patch: Partial<SearchConfig>) => onChange({ ...c, ...patch });
   function barsChanged(bars: number) {
-    update({ bars, progression: Array.from({ length: bars }, (_, i) => c.progression[i] ?? chord(c.tonic, c.scale, i)) });
+    update({ bars, progression: Array.from({ length: bars }, (_, i) => c.progression[i] ?? chord(c.tonic, c.scale, i, ticksPerQuarter(c))) });
   }
   return <aside className="configuration panel">
     <div className="panel-title"><Icon name="sliders" /><h2>Tu punto de partida</h2></div>
@@ -38,7 +38,7 @@ export function Configuration({ config: c, onChange, algorithm, setAlgorithm, li
       <summary className="section-label">TIEMPO Y RITMO</summary>
       <div className="field"><span>Compases</span><div className="segmented" role="group" aria-label="Compases">{[1, 2, 3, 4].map(b => <button type="button" key={b} aria-pressed={c.bars === b} onClick={() => barsChanged(b)}>{b}</button>)}</div></div>
       <label>Figuras permitidas</label>
-      <div className="rhythm-options">{RHYTHM_FIGURES.map(({ ticks: value, symbol, name, beats }) => <label key={value} className={c.allowedDurations.includes(+value) ? "rhythm selected" : "rhythm"}>
+      <div className="rhythm-options">{RHYTHM_FIGURES.map(f => ({ ...f, ticks: f.ticks * ticksPerQuarter(c) / 8 })).filter(f => Number.isInteger(f.ticks)).map(({ ticks: value, symbol, name, beats }) => <label key={value} className={c.allowedDurations.includes(+value) ? "rhythm selected" : "rhythm"}>
         <input type="checkbox" aria-label={name} checked={c.allowedDurations.includes(+value)} onChange={e => {
           const durations = e.target.checked ? [...c.allowedDurations, +value].sort((a,b) => a-b) : c.allowedDurations.filter(d => d !== +value);
           update({ allowedDurations: durations, minDistinctDurations: Math.max(1, Math.min(c.minDistinctDurations, durations.length)) });

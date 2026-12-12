@@ -1,4 +1,4 @@
-import { TICKS_PER_BAR, TICKS_PER_QUARTER } from "../core/music/rhythm.js";
+import { TICKS_PER_QUARTER } from "../core/music/rhythm.js";
 import type { Chord, SearchConfig } from "../types/search.js";
 import { getScaleNotes } from "../core/music/model.js";
 // Escritura musical centralizada en core/music/spelling.ts (H-19): la letra
@@ -22,10 +22,10 @@ export const noteName = (pitch: number, tonic?: number, scale?: SearchConfig["sc
 // (Si♭, Re♭, Mi♭, La♭ con bemol; Fa♯ con sostenido; el resto natural o con sostenido).
 export const tonicName = (pitchClass: number): string => tonicNameFor(pitchClass, "major");
 export type Quality = "major" | "minor" | "diminished";
-export function chord(root: number, quality: Quality, index: number): Chord {
+export function chord(root: number, quality: Quality, index: number, resolution = TICKS_PER_QUARTER): Chord {
   const intervals = quality === "major" ? [0, 4, 7] : quality === "minor" ? [0, 3, 7] : [0, 3, 6];
   return { name: CHORD_NAMES[root] + (quality === "minor" ? "m" : quality === "diminished" ? "°" : ""), root,
-    pitchClasses: intervals.map(n => (n + root) % 12), start: index * TICKS_PER_BAR, duration: TICKS_PER_BAR };
+    pitchClasses: intervals.map(n => (n + root) % 12), start: index * 4 * resolution, duration: 4 * resolution };
 }
 export function chordQuality(c: Chord): Quality {
   const intervals = c.pitchClasses.map(pc => (pc - c.root + 12) % 12);
@@ -65,5 +65,5 @@ export function retune(c: SearchConfig, tonic: number, scale: SearchConfig["scal
   const maxPitch = minPitch + 12;
   const pitches = getScaleNotes(tonic, scale, minPitch, maxPitch);
   return { ...c, tonic, scale, minPitch, maxPitch, startPitch: minPitch, targetPitch: pitches[4],
-    progression: Array.from({ length: c.bars }, (_, i) => chord(tonic, scale, i)) };
+    progression: Array.from({ length: c.bars }, (_, i) => chord(tonic, scale, i, c.ticksPerQuarter ?? 2)) };
 }

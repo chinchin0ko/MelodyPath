@@ -54,7 +54,7 @@ export function ProjectPanel(props: ProjectPanelProps) {
 
   return <section className="panel project-panel" data-testid="project-panel">
     <div className="panel-title"><h2>Proyecto</h2><span className="small-pill">{badge}</span></div>
-    <p className="muted">{props.projectName} · {props.melody.length} eventos · {props.origin === "generated" ? "Melodía generada por el buscador" : "Melodía editada: la certificación de optimalidad no se conserva"}</p>
+    <p className="muted">{props.projectName} · {props.melody.length} eventos · {props.origin === "generated" ? "Melodía generada por el buscador" : props.certifiedOptimal ? "Melodía editada con optimalidad verificada" : "Melodía editada: la certificación de optimalidad no se conserva"}</p>
     <div className="project-actions">
       <button type="button" disabled={!props.canSave} onClick={props.onSave}>Guardar proyecto (.json)</button>
       <button type="button" onClick={() => fileRef.current?.click()}>Abrir proyecto</button>
@@ -79,7 +79,7 @@ export function ProjectPanel(props: ProjectPanelProps) {
     {selected && props.selectedIndex !== null && (
       <div className="project-editor" key={props.selectedIndex}>
         <span className="section-label">EDITAR EVENTO {props.selectedIndex + 1}</span>
-        <p className="muted">{selected.pitch === null ? `Silencio · ${durationName(selected.duration, ticksPerQuarter(props.config))} · inicio ${selected.start}` : `${noteName(selected.pitch)} (MIDI ${selected.pitch}) · ${durationName(selected.duration, ticksPerQuarter(props.config))} · inicio ${selected.start}`}</p>
+        <p className="muted">{selected.pitch === null ? `Silencio · ${durationName(selected.duration, ticksPerQuarter(props.config))} · inicio ${selected.start}` : `${noteName(selected.pitch, props.config.tonic, props.config.scale)} (MIDI ${selected.pitch}) · ${durationName(selected.duration, ticksPerQuarter(props.config))} · inicio ${selected.start}`}</p>
         {selected.pitch !== null && <>
           <label>Altura (MIDI 0–127)<input aria-label="Altura MIDI" type="number" min={0} max={127} defaultValue={selected.pitch} onBlur={e => {
             const value = +e.target.value;
