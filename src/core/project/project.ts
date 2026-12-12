@@ -14,6 +14,11 @@ import type {
 // (createProject) o una re-verificación que vuelva a ejecutar la búsqueda
 // (certifyProject, en el coordinador). Al importar, optimalityVerified
 // siempre se reinicia a false.
+// (H-18): la procedencia se guarda aparte en `originalVerifiedInSession`:
+// true solo si el original salio del buscador en ESTA sesion.
+// restoreOriginal solo re-certifica cuando ese marcador es true; un
+// original importado, diga lo que diga su bandera `optimal`, jamas se
+// certifica al restaurar.
 
 export type ProjectOrigin = "generated" | "edited";
 
@@ -49,6 +54,16 @@ export interface MelodyProject {
    * es false.
    */
   optimalityVerified: boolean;
+  /**
+   * Procedencia de la certificacion (H-18): true solo cuando el resultado
+   * original de ESTA sesion salio del buscador con optimal=true
+   * (createProject / certifyProject). Nunca se lee de un archivo
+   * (parseProject siempre lo pone en false) y no se guarda en el JSON
+   * (serializeProject lo omite). Es lo que permite que restoreOriginal
+   * recupere la certificacion de un original verificado en sesion sin
+   * certificar jamas un original importado.
+   */
+  originalVerifiedInSession: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -222,6 +237,7 @@ export function createProject(request: SearchRequest, result: SearchResult, name
     melody: structuredClone(result.melody),
     origin: "generated",
     optimalityVerified: result.optimal === true,
+    originalVerifiedInSession: result.optimal === true,
     createdAt: now,
     updatedAt: now,
   };
@@ -241,6 +257,7 @@ export function createEmptyProject(config: SearchConfig, algorithm: SearchReques
     melody,
     origin: "edited",
     optimalityVerified: false,
+    originalVerifiedInSession: false,
     createdAt: now,
     updatedAt: now,
   };
@@ -255,6 +272,7 @@ export function withMelody(project: MelodyProject, melody: MusicalEvent[]): Melo
     melody: structuredClone(melody),
     origin: "edited",
     optimalityVerified: false,
+    originalVerifiedInSession: project.originalVerifiedInSession,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -271,11 +289,15 @@ export function certifyProject(project: MelodyProject, result: SearchResult): Me
     melody: structuredClone(result.melody),
     origin: "generated",
     optimalityVerified: result.optimal === true,
+    originalVerifiedInSession: result.optimal === true,
     updatedAt: new Date().toISOString(),
   };
 }
 
-/** Restaura la melodía original certificada, sin cambios. */
+/** Restaura la melodía original. Solo recupera la certificación si el
+ * original fue verificado en ESTA sesión (originalVerifiedInSession):
+ * un original importado nunca se certifica por la bandera `optimal` del
+ * archivo (H-18). */
 export function restoreOriginal(project: MelodyProject): MelodyProject {
   if (!project.original?.melody) throw new Error("Este proyecto no tiene un resultado original que restaurar.");
   return {
@@ -284,7 +306,7 @@ export function restoreOriginal(project: MelodyProject): MelodyProject {
     original: structuredClone(project.original),
     melody: structuredClone(project.original.melody),
     origin: "generated",
-    optimalityVerified: project.original.optimal === true,
+    optimalityVerified: project.originalVerifiedInSession && project.original.optimal === true,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -306,7 +328,11 @@ export function projectStatus(project: MelodyProject): ProjectStatus {
 // Persistencia JSON versionada (v1.1 §12.5; auditoría §26).
 // ---------------------------------------------------------------------------
 export function serializeProject(project: MelodyProject): string {
-  return JSON.stringify(project, null, 2);
+  // H-18: el marcador de verificación en sesión no se guarda: al importar,
+  // parseProject lo reinicia a false y una bandera en el archivo no debe
+  // poder reactivarlo.
+  const { originalVerifiedInSession: _soloSesion, ...stored } = project;
+  return JSON.stringify(stored, null, 2);
 }
 
 export type ParseProjectResult = { project: MelodyProject } | { errors: string[] };
@@ -381,6 +407,7 @@ export function parseProject(input: unknown): ParseProjectResult {
     origin,
     // Nunca se certifica una melodía importada por una bandera del archivo.
     optimalityVerified: false,
+    originalVerifiedInSession: false,
     createdAt: text(input.createdAt) ?? now,
     updatedAt: now,
   };

@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { SearchRequest } from "../src/types/search.js";
 import { search } from "../src/core/search/search.js";
+import { DEFAULT_SEARCH_LIMITS } from "../src/core/search/validation.js";
 import {
-  analyzeMelody, createProject, parseProject, projectStatus, recomputeCost,
+  analyzeMelody, certifyProject, createProject, parseProject, projectStatus, recomputeCost,
   restoreOriginal, serializeProject, validateEventsStructural, withMelody,
 } from "../src/core/project/project.js";
 import { changePitch } from "../src/core/project/editing.js";
@@ -116,5 +117,80 @@ describe("proyecto versionado (H-05 / P1-04)", () => {
 
     const badPitch = raw(); badPitch.melody[0].pitch = 200;
     expect(parseProject(badPitch)).toMatchObject({ errors: expect.arrayContaining([expect.stringContaining("altura")]) });
+  });
+
+  it("H-18: restaurar un original importado con optimal=true manipulado no certifica", () => {
+    const request = reference();
+    const result = search(request);
+    expect(result.status).toBe("SOLVED");
+    const project = createProject(request, result);
+    // Melodía válida pero subóptima (Do4→Fa4→Sol4, costo 13) que se hace
+    // pasar por óptima en el JSON.
+    const suboptimal = structuredClone(result.melody!);
+    suboptimal.find(e => e.pitch === 64)!.pitch = 65;
+    const raw = JSON.parse(serializeProject(project)) as Record<string, any>;
+    raw.original.melody = suboptimal;
+    raw.original.totalCost = 13;
+    raw.original.optimal = true;
+    raw.melody = structuredClone(suboptimal);
+    raw.origin = "generated";
+    raw.optimalityVerified = true;
+    const parsed = parseProject(raw);
+    expect("errors" in parsed).toBe(false);
+    if ("errors" in parsed) return;
+    expect(parsed.project.optimalityVerified).toBe(false);
+    const restored = restoreOriginal(parsed.project);
+    expect(restored.optimalityVerified).toBe(false);
+    expect(projectStatus(restored).certifiedOptimal).toBe(false);
+  });
+
+  it("H-18: verificar en sesión y luego restaurar sí conserva la certificación", () => {
+    const request = reference();
+    const result = search(request);
+    const project = createProject(request, result);
+    const parsed = parseProject(JSON.parse(serializeProject(project)));
+    expect("errors" in parsed).toBe(false);
+    if ("errors" in parsed) return;
+    // Importado: sin certificación aunque el archivo diga optimal=true.
+    expect(projectStatus(parsed.project).certifiedOptimal).toBe(false);
+    // Re-verificación real en sesión (vuelve a ejecutar la búsqueda).
+    const certified = certifyProject(parsed.project, search(request));
+    expect(projectStatus(certified).certifiedOptimal).toBe(true);
+    const edited = changePitch(certified.melody, 1, 61, certified.config);
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    const editedProject = withMelody(certified, edited.melody);
+    expect(projectStatus(editedProject).certifiedOptimal).toBe(false);
+    expect(projectStatus(restoreOriginal(editedProject)).certifiedOptimal).toBe(true);
+  });
+
+  it("H-20: Do4→Fa4→Sol4 editada cuesta 13 (original 10), con infracción de salto máximo", () => {
+    const request = reference();
+    const result = search(request);
+    const project = createProject(request, result);
+    const edited = changePitch(project.melody, 1, 65, project.config); // Mi4→Fa4.
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    const editedProject = withMelody(project, edited.melody);
+    const status = projectStatus(editedProject);
+    expect(project.original?.totalCost).toBe(10);
+    expect(status.cost?.total).toBe(13);
+    // El desglose suma el costo actual mostrado.
+    expect(status.cost?.breakdown.reduce((sum, b) => sum + b.total, 0)).toBe(13);
+    expect(status.validation?.allConstraintsSatisfied).toBe(false);
+    expect(status.warnings.map(w => w.code)).toContain("large-interval");
+    expect(status.certifiedOptimal).toBe(false);
+  });
+
+  it("H-21: los límites y el tempo guardados sobreviven a guardar/recargar", () => {
+    const request = reference();
+    const result = search(request);
+    const project = createProject(request, result);
+    project.limits = { ...DEFAULT_SEARCH_LIMITS, maxExecutionTimeMs: 1234 };
+    const parsed = parseProject(JSON.parse(serializeProject(project)));
+    expect("errors" in parsed).toBe(false);
+    if ("errors" in parsed) return;
+    expect(parsed.project.config.bpm).toBe(120);
+    expect(parsed.project.limits?.maxExecutionTimeMs).toBe(1234);
   });
 });
