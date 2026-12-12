@@ -1,30 +1,26 @@
 import { TICKS_PER_BAR, TICKS_PER_QUARTER } from "../core/music/rhythm.js";
 import type { Chord, SearchConfig } from "../types/search.js";
 import { getScaleNotes } from "../core/music/model.js";
+// Escritura musical centralizada en core/music/spelling.ts (H-19): la letra
+// y la alteración se deducen de la tonalidad/escala vigentes, no de una
+// tabla fija con sostenidos. Estas exportaciones se conservan por
+// compatibilidad y delegan en ese módulo.
+import { noteNameFor, tonicNameFor, usesFlats as spellingUsesFlats } from "../core/music/spelling.js";
 export const NOTE_NAMES = ["Do", "Do♯", "Re", "Re♯", "Mi", "Fa", "Fa♯", "Sol", "Sol♯", "La", "La♯", "Si"];
 export const NOTE_NAMES_FLAT = ["Do", "Re♭", "Re", "Mi♭", "Mi", "Fa", "Sol♭", "Sol", "La♭", "La", "Si♭", "Si"];
 export const CHORD_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
-// ¿La tonalidad se escribe con bemoles? Mayores con bemoles: Reb, Mib, Fa, Lab, Sib.
-// Menores naturales con bemoles: Dom, Rem, Mibm, Fam, Solm, Labm, Sibm.
-// Fa♯ (pc 6) queda con sostenidos en ambos casos: es Fa♯ mayor/menor, no Sol♭.
 export function usesFlats(tonic: number, scale: SearchConfig["scale"]): boolean {
-  const pc = ((tonic % 12) + 12) % 12;
-  return scale === "major" ? [1, 3, 5, 8, 10].includes(pc) : [0, 2, 3, 5, 7, 8, 10].includes(pc);
+  return spellingUsesFlats(tonic, scale);
 }
 // Nombre de nota sensible a la tonalidad (H-13): en tonalidades con bemoles,
 // la clase 10 es Si♭ (no La♯), la 1 es Re♭, la 3 es Mi♭ y la 8 es La♭.
 // Sin tónica/escala se conserva la escritura con sostenidos de siempre,
 // así que ningún uso existente cambia de nombre.
-export const noteName = (pitch: number, tonic?: number, scale?: SearchConfig["scale"]): string => {
-  const names = tonic !== undefined && scale !== undefined && usesFlats(tonic, scale) ? NOTE_NAMES_FLAT : NOTE_NAMES;
-  return `${names[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
-};
+export const noteName = (pitch: number, tonic?: number, scale?: SearchConfig["scale"]): string =>
+  tonic !== undefined && scale !== undefined ? noteNameFor(pitch, tonic, scale) : noteNameFor(pitch);
 // Nombre de una tónica en los selectores: cada clase usa su ortografía habitual
 // (Si♭, Re♭, Mi♭, La♭ con bemol; Fa♯ con sostenido; el resto natural o con sostenido).
-export const tonicName = (pitchClass: number): string => {
-  const pc = ((pitchClass % 12) + 12) % 12;
-  return [1, 3, 8, 10].includes(pc) ? NOTE_NAMES_FLAT[pc] : NOTE_NAMES[pc];
-};
+export const tonicName = (pitchClass: number): string => tonicNameFor(pitchClass, "major");
 export type Quality = "major" | "minor" | "diminished";
 export function chord(root: number, quality: Quality, index: number): Chord {
   const intervals = quality === "major" ? [0, 4, 7] : quality === "minor" ? [0, 3, 7] : [0, 3, 6];
