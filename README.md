@@ -142,7 +142,8 @@ El navegador requiere una interacción para activar el audio. Las notas se progr
 - `e2e/`: pruebas de la aplicación compilada en Chromium.
 - `scripts/benchmark.ts`: benchmark reproducible (H-08).
 - `docs/benchmark/`: resultados JSON/CSV del benchmark.
-- `docs/reporte-benchmark.tex`: reporte LaTeX del benchmark.
+- `docs/reporte-benchmark.tex`: reporte LaTeX del benchmark (PDF junto a él).
+- `docs/evaluacion-auditiva.md`: protocolo y hoja de escucha de E4 (pendiente de la escucha de Juan).
 
 ## Decisiones y límites
 
