@@ -99,7 +99,9 @@ export default function App() {
   function invalidate() { audio.stop(); audio.setSequence([], [], config.bars * ticksPerBar(config), ticksPerQuarter(config)); job.clear(); setSelected(null); setSelectedAlternative(0); setProject(null); setLoadError(null); setVerifyNote(null); }
   function changeConfig(next: SearchConfig) { invalidate(); setConfig(next); }
   function generate() { audio.stop(); setSelected(null); setSelectedAlternative(0); setProject(null); setLoadError(null); job.run({ config, algorithm, limits }); }
-  function tempo(bpm: number) { if (bpm >= 40 && bpm <= 240) { setConfig(c => ({ ...c, bpm })); audio.setBpm(bpm); } }
+  // H-21: el tempo escuchado es el del proyecto: cambiarlo actualiza también
+  // project.config.bpm para que lo guardado sea lo escuchado.
+  function tempo(bpm: number) { if (bpm >= 40 && bpm <= 240) { setConfig(c => ({ ...c, bpm })); setProject(pr => pr ? { ...pr, config: { ...pr.config, bpm } } : pr); audio.setBpm(bpm); } }
   function changeMixer(patch: Partial<MixerSettings>) { const next = { ...mixer, ...patch }; setMixer(next); audio.setMixer(next); }
 
   function handleEdit(op: EditOperation): EditResult {
@@ -129,6 +131,12 @@ export default function App() {
       setProject(parsed.project);
       setConfig(parsed.project.config);
       setAlgorithm(parsed.project.algorithm);
+      // H-21: fuente única de configuración: el tempo importado se refleja en
+      // la interfaz, en el audio y en los límites de búsqueda (con los
+      // valores por defecto si el archivo no los trae).
+      setTempoDraft(String(parsed.project.config.bpm));
+      audio.setBpm(parsed.project.config.bpm);
+      setLimits({ ...DEFAULT_SEARCH_LIMITS, ...(parsed.project.limits ?? {}) });
       audio.setSequence(parsed.project.melody, parsed.project.config.progression, parsed.project.config.bars * ticksPerBar(parsed.project.config), ticksPerQuarter(parsed.project.config));
       setSelected(0);
     } catch { setLoadError("El archivo no es un JSON válido."); }
@@ -163,7 +171,9 @@ export default function App() {
   /** RF-20: descarga la melodía actual con su acompañamiento como .mid. */
   function handleExportMidi() {
     if (!displayMelody) return;
-    const bytes = melodyToMidi(displayMelody, config);
+    // H-21: el MIDI usa el tempo del proyecto vigente (sincronizado con lo
+    // escuchado), no un valor viejo de la configuración.
+    const bytes = melodyToMidi(displayMelody, project ? project.config : config);
     const blob = new Blob([bytes], { type: "audio/midi" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -205,7 +215,11 @@ export default function App() {
             <div className="roll-footer"><span><Icon name="info" size={15}/>{displayMelody ? "Selecciona una nota o un silencio para consultar su costo." : "Las notas aparecerán cuando generes una melodía."}</span><span>{NOTE_NAMES[config.tonic]} {config.scale === 'major' ? 'mayor' : 'menor'} · {noteName(config.minPitch)}–{noteName(config.maxPitch)}</span></div>
             <div className="inspector" data-testid="inspector">
               <div className="result-strip" aria-label="Resumen del resultado">
-                <span>Costo total <strong data-testid="total-cost">{format(displayResult?.totalCost ?? undefined, 2)}</strong></span>
+                {project && status ? <>
+                  <span>Costo original: <strong>{format(project.original?.totalCost ?? undefined, 2)}</strong></span>
+                  <span>Costo actual (melodía editable): <strong data-testid="total-cost">{format(status.cost?.total ?? undefined, 2)}</strong></span>
+                  <span>{status.validation?.allConstraintsSatisfied ? "Melodía válida" : `Infracción: ${status.warnings.find(w => w.code === "large-interval")?.message ?? status.warnings[0]?.message ?? "la melodía no cumple las restricciones"}`}</span>
+                </> : <span>Costo total <strong data-testid="total-cost">{format(displayResult?.totalCost ?? undefined, 2)}</strong></span>}
                 <span>Tiempo <strong>{format(stats?.executionTimeMs, 1)} ms</strong></span>
                 <span>Expandidos <strong>{format(stats?.expandedStates)}</strong></span>
                 <span>Frontera máx. <strong>{format(stats?.maxFrontierSize)}</strong></span>
@@ -228,7 +242,7 @@ export default function App() {
                   <div className="inspector-block stats-panel">
                     <div className="panel-title"><Icon name="chart"/><h2>Detrás de la melodía</h2><span className="small-pill">{algorithm === 'astar' ? 'A*' : 'Costo uniforme'}</span></div>
                     <div className="stat-grid">
-                      <div><span>Costo total</span><strong>{format(displayResult?.totalCost ?? undefined, 2)}</strong><small>función musical</small></div>
+                      <div><span>{project && status ? "Costo actual (melodía editable)" : "Costo total"}</span><strong>{format(project && status ? status.cost?.total ?? undefined : displayResult?.totalCost ?? undefined, 2)}</strong><small>{project && status ? `Original: ${format(project.original?.totalCost ?? undefined, 2)} · función musical` : "función musical"}</small></div>
                       <div><span>Tiempo de búsqueda</span><strong>{format(stats?.executionTimeMs, 1)}<em>ms</em></strong><small>sin audio ni renderizado</small></div>
                       <div><span>Estados expandidos</span><strong>{format(stats?.expandedStates)}</strong><small>{format(stats?.generatedStates)} sucesores generados</small></div>
                       <div><span>Frontera máxima</span><strong>{format(stats?.maxFrontierSize)}</strong><small>{format(stats?.registeredStates)} estados registrados</small></div>
