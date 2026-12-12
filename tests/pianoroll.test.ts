@@ -111,3 +111,42 @@ describe("H-07: silencios seleccionables y sus costos", () => {
     expect(result.costBreakdown!.length).toBe(result.melody!.length);
   });
 });
+
+describe("H-22: el rango visual se amplía con las notas editadas", () => {
+  // Rango de búsqueda por defecto 60–72; la melodía trae una nota por
+  // encima (Sol5, 79) y una por debajo (Do3, 48).
+  const melodyOutOfRange: MusicalEvent[] = [
+    { pitch: 79, start: 0, duration: 8, velocity: 90 },
+    { pitch: 48, start: 8, duration: 8, velocity: 90 },
+    { pitch: 60, start: 16, duration: 16, velocity: 90 },
+  ];
+  it("las notas fuera del rango de búsqueda siguen visibles dentro de la cuadrícula", () => {
+    const config = defaultConfig();
+    const html = renderToString(createElement(PianoRoll, {
+      config, melody: melodyOutOfRange, tick: 0, selected: null, select: () => {}, zoom: 1, busy: false,
+    }));
+    expect(html).toContain('aria-label="Nota 1: Sol5, 8 ticks"');
+    expect(html).toContain('aria-label="Nota 2: Do3, 8 ticks"');
+    expect(html).toContain('aria-label="Nota 3: Do4, 16 ticks"');
+    // Las teclas del piano también cubren el rango ampliado.
+    expect(html).toContain(">Sol5<");
+    expect(html).toContain(">Do3<");
+    // Ningún bloque queda fuera de la cuadrícula: todos los `top` están
+    // dentro de la altura del roll (antes: -179px y 627px con altura 338px).
+    const height = Number(/class="roll-body" style="height:(\d+)px"/.exec(html)?.[1]);
+    expect(height).toBe((79 - 48 + 1) * 26);
+    const tops = [...html.matchAll(/top:(-?\d+)px/g)].map(m => Number(m[1]));
+    expect(tops.length).toBeGreaterThan(0);
+    for (const top of tops) { expect(top).toBeGreaterThanOrEqual(0); expect(top).toBeLessThan(height); }
+  });
+  it("sin notas fuera de rango la cuadrícula es la de búsqueda, y el acompañamiento sigue alineado", () => {
+    const config = { ...defaultConfig(), progression: [chord(9, "minor", 0)] };
+    const html = renderToString(createElement(PianoRoll, {
+      config, melody: melodyWithRest, tick: 8, selected: null, select: () => {}, zoom: 1, busy: false,
+    }));
+    const height = Number(/class="roll-body" style="height:(\d+)px"/.exec(html)?.[1]);
+    expect(height).toBe((72 - 60 + 1) * 26);
+    expect(html).toContain('data-testid="harmony-lane"');
+    expect(html).toContain('data-testid="harmony-note"');
+  });
+});
