@@ -192,7 +192,7 @@ function rhythmicContext(event: MusicalEvent, ctx: AnalysisContext): RhythmicCon
     bar,
     beat,
     strongBeat: (event.start % barTicks) % (2 * quarter) === 0,
-    durationLabel: durationName(event.duration),
+    durationLabel: durationName(event.duration, quarter),
     beats: event.duration / quarter,
   };
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { defaultConfig, chord } from "../src/ui/music.js";
-import { secondsPerTick, ticksPerBar } from "../src/core/music/rhythm.js";
+import { durationName, secondsPerTick, ticksPerBar } from "../src/core/music/rhythm.js";
 import { search } from "../src/core/search/search.js";
 import { createModel, initialState, stateKey } from "../src/core/search/model.js";
 import type { SearchConfig, SearchRequest, SearchState } from "../src/types/search.js";
@@ -78,5 +78,32 @@ describe("subdivisiones hasta fusa", () => {
       expect(result.status).toBe("SOLVED"); expect(result.totalCost).toBe(optimum);
       expect(new Set(result.melody!.map(e => e.duration)).size).toBe(5);
     }
+  });
+});
+
+describe("H-24: nombres de figuras según la resolución vigente", () => {
+  it("Q=2 nombra por duración relativa a la negra: 1 tick=corchea, 2=negra, 4=blanca", () => {
+    expect(durationName(1, 2)).toBe("Corchea");
+    expect(durationName(2, 2)).toBe("Negra");
+    expect(durationName(4, 2)).toBe("Blanca");
+  });
+  it("Q=8 nombra 1=fusa, 2=semicorchea, 4=corchea, 8=negra, 16=blanca", () => {
+    expect(durationName(1, 8)).toBe("Fusa");
+    expect(durationName(2, 8)).toBe("Semicorchea");
+    expect(durationName(4, 8)).toBe("Corchea");
+    expect(durationName(8, 8)).toBe("Negra");
+    expect(durationName(16, 8)).toBe("Blanca");
+  });
+  it("duraciones equivalentes en Q=2 y Q=8 muestran las mismas figuras", () => {
+    // Una negra son 2 ticks antiguos y 8 finos; una corchea, 1 y 4.
+    expect(durationName(2, 2)).toBe(durationName(8, 8));
+    expect(durationName(1, 2)).toBe(durationName(4, 8));
+    expect(durationName(4, 2)).toBe(durationName(16, 8));
+  });
+  it("sin resolución se conserva la fina (Q=8) de siempre", () => {
+    expect(durationName(8)).toBe("Negra");
+    expect(durationName(4)).toBe("Corchea");
+    expect(durationName(3, 8)).toBe("3 ticks");
+    expect(durationName(3, 2)).toBe("3 ticks");
   });
 });

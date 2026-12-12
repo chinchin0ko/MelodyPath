@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { MusicalEvent, SearchConfig, SolutionValidation } from "../types/search.js";
 import type { MelodyWarning, ProjectOrigin } from "../core/project/project.js";
 import type { EditOperation, EditResult } from "../core/project/editing.js";
-import { durationName } from "../core/music/rhythm.js";
+import { durationName, ticksPerQuarter } from "../core/music/rhythm.js";
 import { noteName } from "../ui/music.js";
 
 // Panel de proyecto (E3, H-05 / P1-03 y P1-04; v1.1 §12.3–12.5).
@@ -79,14 +79,14 @@ export function ProjectPanel(props: ProjectPanelProps) {
     {selected && props.selectedIndex !== null && (
       <div className="project-editor" key={props.selectedIndex}>
         <span className="section-label">EDITAR EVENTO {props.selectedIndex + 1}</span>
-        <p className="muted">{selected.pitch === null ? `Silencio · ${durationName(selected.duration)} · inicio ${selected.start}` : `${noteName(selected.pitch)} (MIDI ${selected.pitch}) · ${durationName(selected.duration)} · inicio ${selected.start}`}</p>
+        <p className="muted">{selected.pitch === null ? `Silencio · ${durationName(selected.duration, ticksPerQuarter(props.config))} · inicio ${selected.start}` : `${noteName(selected.pitch)} (MIDI ${selected.pitch}) · ${durationName(selected.duration, ticksPerQuarter(props.config))} · inicio ${selected.start}`}</p>
         {selected.pitch !== null && <>
           <label>Altura (MIDI 0–127)<input aria-label="Altura MIDI" type="number" min={0} max={127} defaultValue={selected.pitch} onBlur={e => {
             const value = +e.target.value;
             if (Number.isInteger(value) && value !== selected.pitch) run({ type: "pitch", index: props.selectedIndex!, pitch: value });
           }} /></label>
           <label>Duración<select aria-label="Duración" defaultValue={selected.duration} onChange={e => run({ type: "duration", index: props.selectedIndex!, duration: +e.target.value })}>
-            {[...new Set([...props.config.allowedDurations, selected.duration])].sort((a, b) => a - b).map(d => <option key={d} value={d}>{durationName(d)} ({d} ticks)</option>)}
+            {[...new Set([...props.config.allowedDurations, selected.duration])].sort((a, b) => a - b).map(d => <option key={d} value={d}>{durationName(d, ticksPerQuarter(props.config))} ({d} ticks)</option>)}
           </select></label>
           <label>Insertar silencio tras<input aria-label="Primera parte en ticks" type="number" min={1} max={selected.duration - 1} defaultValue={Math.min(4, selected.duration - 1)} /> ticks de nota <button type="button" onClick={e => {
             const input = (e.currentTarget.parentElement?.querySelector("input") as HTMLInputElement | null);
