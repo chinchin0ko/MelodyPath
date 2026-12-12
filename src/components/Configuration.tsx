@@ -1,7 +1,8 @@
 import { RHYTHM_FIGURES } from "../core/music/rhythm.js";
 import type { SearchAlgorithm, SearchConfig, SearchLimits } from "../types/search.js";
 import { getScaleNotes } from "../core/music/model.js";
-import { changeOctave, chord, noteName, retune, tonicName } from "../ui/music.js";
+import { changeOctave, chord, noteName, retune } from "../ui/music.js";
+import { tonicNameFor } from "../core/music/spelling.js";
 import { Icon } from "./Icon.js";
 
 interface Props {
@@ -24,7 +25,7 @@ export function Configuration({ config: c, onChange, algorithm, setAlgorithm, li
       <details className="config-section" open>
       <summary className="section-label">ARMONÍA Y REGISTRO</summary>
       <div className="field-grid">
-        <label>Tonalidad<select value={c.tonic} onChange={e => onChange(retune(c, +e.target.value, c.scale, octave))}>{Array.from({ length: 12 }, (_, i) => <option value={i} key={i}>{tonicName(i)}</option>)}</select></label>
+        <label>Tonalidad<select value={c.tonic} onChange={e => onChange(retune(c, +e.target.value, c.scale, octave))}>{Array.from({ length: 12 }, (_, i) => <option value={i} key={i}>{tonicNameFor(i, c.scale)}</option>)}</select></label>
         <label>Escala<select aria-label="Escala" value={c.scale} onChange={e => onChange(retune(c, c.tonic, e.target.value as SearchConfig["scale"], octave))}><option value="major">Mayor</option><option value="minor">Menor natural</option></select></label>
       </div>
       <label>Registro<select value={octave} onChange={e => onChange(changeOctave(c, +e.target.value))}><option value={3}>Octava 3 · grave</option><option value={4}>Octava 4 · central</option><option value={5}>Octava 5 · aguda</option></select></label>

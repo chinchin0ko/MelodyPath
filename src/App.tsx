@@ -17,7 +17,8 @@ import { applyEdit } from "./core/project/editing.js";
 import { certifyProject, createProject, parseProject, projectStatus, recomputeCost, restoreOriginal, serializeProject, withMelody } from "./core/project/project.js";
 import type { MelodyProject } from "./core/project/project.js";
 import type { EditOperation, EditResult } from "./core/project/editing.js";
-import { CHORD_NAMES, NOTE_NAMES, chord, chordQuality, defaultConfig, noteName } from "./ui/music.js";
+import { CHORD_NAMES, chord, chordQuality, defaultConfig, noteName } from "./ui/music.js";
+import { tonicNameFor } from "./core/music/spelling.js";
 import type { Quality } from "./ui/music.js";
 import type { SearchAlgorithm, SearchConfig, SearchLimits, SearchStatus } from "./types/search.js";
 import type { MixerSettings } from "./audio/audioEngine.js";
@@ -51,6 +52,7 @@ export default function App() {
   const [verifyNote, setVerifyNote] = useState<string | null>(null);
   const verifyPending = useRef(false);
   const projectRef = useRef<MelodyProject | null>(null);
+  const openProjectRef = useRef<HTMLInputElement>(null);
   projectRef.current = project;
   const job = useSearch();
   const audio = useAudio();
@@ -190,6 +192,8 @@ export default function App() {
       <a href="/" className="brand" aria-label="MelodyPath, inicio"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><rect width="40" height="40" rx="10" fill="currentColor"/><path d="M10 28V15l7 7 7-12v19l7-8" fill="none" stroke="#192015" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/></svg><span>Melody<span className="brand-light">Path</span></span></a>
       <div className="topbar-divider"/><span className="topbar-caption">ESTUDIO DE COMPOSICIÓN</span>
       <div className="local-badge"><span />Sesión local</div>
+      <button type="button" className="topbar-open" onClick={() => openProjectRef.current?.click()}>Abrir proyecto</button>
+      <input ref={openProjectRef} type="file" accept=".json,application/json" hidden data-testid="open-project-input" onChange={e => { const file = e.target.files?.[0]; if (file) void handleLoadFile(file); e.target.value = ""; }} />
     </header>
     <main>
       <div className="page-heading"><div><div className="eyebrow">DE UNA IDEA A UNA MELODÍA</div><h1>Encuentra tu siguiente frase.</h1><p>Explora el encuentro entre las reglas musicales y tu creatividad.</p></div><div className="workspace-tag"><Icon name="piano"/>Piano acústico<span>4/4</span></div></div>
@@ -212,7 +216,7 @@ export default function App() {
             <div className="chord-strip">{config.progression.map((c,i) => <div key={i} className="chord-card"><span className="chord-index">{String(i+1).padStart(2,'0')}</span><strong>{c.name}</strong><div className="chord-controls"><select aria-label={`Raíz del acorde ${i+1}`} disabled={job.busy} value={c.root} onChange={e => changeConfig({ ...config, progression: config.progression.map((item,j) => j === i ? chord(+e.target.value, chordQuality(c), i) : item) })}>{CHORD_NAMES.map((name,pc) => <option key={pc} value={pc}>{name}</option>)}</select><select aria-label={`Tipo del acorde ${i+1}`} disabled={job.busy} value={chordQuality(c)} onChange={e => changeConfig({ ...config, progression: config.progression.map((item,j) => j === i ? chord(c.root, e.target.value as Quality, i) : item) })}><option value="major">Mayor</option><option value="minor">Menor</option><option value="diminished">Disminuido</option></select></div></div>)}</div>
             <div className="roll-toolbar"><span><i className="track-dot"/>MELODÍA<span className="muted">Edición en el panel Proyecto</span></span><label>Zoom<select aria-label="Zoom del piano roll" value={zoom} onChange={e => setZoom(+e.target.value)}><option value={1}>100%</option><option value={1.5}>150%</option><option value={2}>200%</option></select></label></div>
             <PianoRoll config={config} melody={displayMelody} tick={audio.tick} selected={selected} select={selectNote} zoom={zoom} busy={job.busy} analyses={noteAnalyses} hovered={hovered} onHover={setHovered}/>
-            <div className="roll-footer"><span><Icon name="info" size={15}/>{displayMelody ? "Selecciona una nota o un silencio para consultar su costo." : "Las notas aparecerán cuando generes una melodía."}</span><span>{NOTE_NAMES[config.tonic]} {config.scale === 'major' ? 'mayor' : 'menor'} · {noteName(config.minPitch)}–{noteName(config.maxPitch)}</span></div>
+            <div className="roll-footer"><span><Icon name="info" size={15}/>{displayMelody ? "Selecciona una nota o un silencio para consultar su costo." : "Las notas aparecerán cuando generes una melodía."}</span><span>{tonicNameFor(config.tonic, config.scale)} {config.scale === 'major' ? 'mayor' : 'menor'} · {noteName(config.minPitch)}–{noteName(config.maxPitch)}</span></div>
             <div className="inspector" data-testid="inspector">
               <div className="result-strip" aria-label="Resumen del resultado">
                 {project && status ? <>
@@ -234,7 +238,7 @@ export default function App() {
                 <div role="tabpanel" id="tabpanel-analisis" aria-labelledby="tab-analisis" hidden={activeTab !== "analisis"}>
                   <div className="inspector-block note-panel">
                     <div className="panel-title"><Icon name="piano"/><h2>Nota seleccionada</h2></div>
-                    {selectedEvent && breakdown ? <><div className="selected-note"><strong>{selectedEvent.pitch === null ? "Silencio" : noteName(selectedEvent.pitch)}</strong><span>{selectedEvent.pitch === null ? "—" : `MIDI ${selectedEvent.pitch}`}<br/>{durationName(selectedEvent.duration)} · {selectedEvent.duration / ticksPerQuarter(config)} tiempos</span><span className="note-cost">{breakdown.total}<small>costo</small></span></div><div className="cost-row"><span>Base <b>{breakdown.base}</b></span><span>Intervalo <b>{breakdown.interval}</b></span><span>Armonía <b>{breakdown.harmony}</b></span><span>Repetición <b>{breakdown.repetition}</b></span><span>Silencio <b>{breakdown.rest}</b></span></div></> : <div className="note-placeholder"><Icon name="music" size={32}/><p>Una nota, parte de una historia.<br/><span>Selecciona una nota en el piano roll.</span></p></div>}
+                    {selectedEvent && breakdown ? <><div className="selected-note"><strong>{selectedEvent.pitch === null ? "Silencio" : noteName(selectedEvent.pitch)}</strong><span>{selectedEvent.pitch === null ? "—" : `MIDI ${selectedEvent.pitch}`}<br/>{durationName(selectedEvent.duration, ticksPerQuarter(config))} · {selectedEvent.duration / ticksPerQuarter(config)} tiempos</span><span className="note-cost">{breakdown.total}<small>costo</small></span></div><div className="cost-row"><span>Base <b>{breakdown.base}</b></span><span>Intervalo <b>{breakdown.interval}</b></span><span>Armonía <b>{breakdown.harmony}</b></span><span>Repetición <b>{breakdown.repetition}</b></span><span>Silencio <b>{breakdown.rest}</b></span></div></> : <div className="note-placeholder"><Icon name="music" size={32}/><p>Una nota, parte de una historia.<br/><span>Selecciona una nota en el piano roll.</span></p></div>}
                   </div>
                   <AnalysisPanel analysis={selectedAnalysis} weightedCost={breakdown} />
                 </div>
@@ -252,7 +256,7 @@ export default function App() {
                   <MetricsPanel metrics={melodyMetrics} />
                 </div>
                 <div role="tabpanel" id="tabpanel-proyecto" aria-labelledby="tab-proyecto" hidden={activeTab !== "proyecto"}>
-                  {project && status ? <><ProjectPanel projectName={project.name} origin={project.origin} certifiedOptimal={status.certifiedOptimal} hasOriginal={project.original !== null} melody={project.melody} config={project.config} warnings={status.warnings} validation={status.validation} selectedIndex={selected} loadError={loadError} canSave={project.melody.length > 0} onSave={handleSave} onLoadFile={(f) => void handleLoadFile(f)} onEdit={handleEdit} onRestoreOriginal={handleRestore} onVerifyOptimality={handleVerify} />{verifyNote && <p className="muted" role="status">{verifyNote}</p>}</> : <p className="muted">Genera una melodía para abrir el proyecto: editar, guardar y verificar su optimalidad.</p>}
+                  {project && status ? <><ProjectPanel projectName={project.name} origin={project.origin} certifiedOptimal={status.certifiedOptimal} hasOriginal={project.original !== null} melody={project.melody} config={project.config} warnings={status.warnings} validation={status.validation} selectedIndex={selected} loadError={loadError} canSave={project.melody.length > 0} onSave={handleSave} onLoadFile={(f) => void handleLoadFile(f)} onEdit={handleEdit} onRestoreOriginal={handleRestore} onVerifyOptimality={handleVerify} />{verifyNote && <p className="muted" role="status">{verifyNote}</p>}</> : <><p className="muted">Genera una melodía para abrir el proyecto: editar, guardar y verificar su optimalidad.</p>{loadError && <p className="project-error" role="alert">{loadError}</p>}</>}
                 </div>
                 <div role="tabpanel" id="tabpanel-alternativas" aria-labelledby="tab-alternativas" hidden={activeTab !== "alternativas"}>
                   {result?.status === "SOLVED" ? <AlternativesPanel alternatives={job.alternatives} selectedIndex={selectedAlternative} busy={job.alternativesBusy} canRequest={!job.busy} onRequest={() => job.runAlternatives({ config, algorithm, limits })} onSelect={handleSelectAlternative} /> : <p className="muted">Genera una melodía para buscar propuestas alternativas con la misma configuración.</p>}

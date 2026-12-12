@@ -68,3 +68,4 @@
   .inspector-tabs{padding:0 8px}
   .note-tooltip{white-space:normal}
 }
+.topbar-open{background:transparent;border:1px solid #3a424e;color:#d4ddeb;border-radius:7px;padding:8px 12px;font-size:.8rem;white-space:nowrap}.topbar-open:hover{background:#222832}
